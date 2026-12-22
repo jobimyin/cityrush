@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261235";
+} from "./entities.js?v=20261236";
 import { drawHud } from "./hud.js?v=20261231";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -698,6 +698,114 @@ function addSkid(x, y) {
   if (skids.length > 260) skids.shift();
 }
 
+function ejectDriverFromCar(car, mode = "hijack") {
+  const gs = gameState;
+  if (!gs || !car || !car.hasRider) return;
+  const isPoliceDriver = car.role === "police";
+  const oldSprite = car.riderSprite || "ped_a";
+  car.hasRider = false;
+
+  // Pick a clear exit point beside the vehicle
+  const perp = car.angle + Math.PI * 0.5;
+  const fwd = forwardVec(car.angle);
+  const sideSign = Math.random() < 0.5 ? 1 : -1;
+  const offsets = [
+    [Math.cos(perp) * 12 * sideSign, Math.sin(perp) * 12 * sideSign],
+    [-Math.cos(perp) * 12 * sideSign, -Math.sin(perp) * 12 * sideSign],
+    [-fwd.x * 13, -fwd.y * 13],
+    [fwd.x * 13, fwd.y * 13],
+  ];
+  let ex = car.x;
+  let ey = car.y;
+  let dirX = Math.cos(perp) * sideSign;
+  let dirY = Math.sin(perp) * sideSign;
+  for (const [ox, oy] of offsets) {
+    if (!gs.world.collidesCircle(car.x + ox, car.y + oy, 4)) {
+      ex = car.x + ox;
+      ey = car.y + oy;
+      const len = Math.hypot(ox, oy);
+      if (len > 0.01) {
+        dirX = ox / len;
+        dirY = oy / len;
+      }
+      break;
+    }
+  }
+  const exitAng = Math.atan2(dirY, dirX);
+
+  if (isPoliceDriver) {
+    const chaseNow = mode === "hijack" || gs.wantedLevel > 0;
+    gs.patrolCops.push({
+      x: ex,
+      y: ey,
+      vx: dirX * 48,
+      vy: dirY * 48,
+      sprite: "police",
+      dir: Math.abs(dirX) > Math.abs(dirY) ? (dirX < 0 ? 2 : 3) : (dirY < 0 ? 1 : 0),
+      anim: 0,
+      state: chaseNow ? "chase" : "patrol",
+      wanderTimer: mode === "bail" ? 3.5 : 2.0,
+      wanderAngle: exitAng,
+      hitCooldown: 0.7,
+      hp: 70,
+      maxHp: 70,
+      injured: false,
+      downTimer: 0,
+      airZ: 0,
+      airVz: 0,
+      tumbleAngle: 0,
+      alertTimer: chaseNow ? 1.8 : 0,
+    });
+    if (gs.patrolCops.length > 6) {
+      let dropIdx = -1;
+      let maxD = -1;
+      for (let i = 0; i < gs.patrolCops.length; i++) {
+        const c = gs.patrolCops[i];
+        if (c.state === "chase") continue;
+        const d = Math.hypot(c.x - gs.player.x, c.y - gs.player.y);
+        if (d > maxD) { maxD = d; dropIdx = i; }
+      }
+      if (dropIdx !== -1) gs.patrolCops.splice(dropIdx, 1);
+    }
+    return;
+  }
+
+  // Civilian driver bails out and flees on foot
+  const fleeSpd = mode === "bail" ? 50 : 44;
+  gs.peds.push({
+    x: ex,
+    y: ey,
+    vx: dirX * fleeSpd,
+    vy: dirY * fleeSpd,
+    sprite: oldSprite,
+    dir: Math.abs(dirX) > Math.abs(dirY) ? (dirX < 0 ? 2 : 3) : (dirY < 0 ? 1 : 0),
+    anim: 0,
+    state: "flee",
+    fleeTimer: mode === "bail" ? 5.5 : 4.5,
+    wanderTimer: 2.0,
+    wanderAngle: exitAng,
+    hitCooldown: 0.8,
+    hp: 50,
+    maxHp: 50,
+    injured: false,
+    downTimer: 0,
+    airZ: 0,
+    airVz: 0,
+    tumbleAngle: 0,
+  });
+  if (gs.peds.length > 30) {
+    const farIdx = gs.peds.findIndex((p) => p.airZ <= 0 && Math.hypot(p.x - gs.player.x, p.y - gs.player.y) > 220);
+    if (farIdx !== -1) gs.peds.splice(farIdx, 1);
+  }
+  if (mode === "bail" && gs.pedPanicCooldown <= 0) {
+    const d = Math.hypot(ex - gs.player.x, ey - gs.player.y);
+    if (d < 170) {
+      sound.playPedPanic(Math.max(0.25, 1 - d / 170));
+      gs.pedPanicCooldown = 0.7;
+    }
+  }
+}
+
 function damageCar(car, amount) {
   if (!car || car.wrecked || amount <= 0) return;
   if (gameState && gameState.cheats && gameState.cheats.godMode && car === gameState.player.car) return;
@@ -707,6 +815,9 @@ function damageCar(car, amount) {
     car.wreckTimer = 0;
     car.explodeTimer = WRECK_EXPLODE_SEC;
     car.exploded = false;
+    if (car !== gameState.player.car && car.hasRider && (car.role === "npc" || car.role === "police")) {
+      car.bailTimer = 0.45 + Math.random() * 0.55;
+    }
     sound.playCrash(1.2);
     gameState.shake = Math.min(5, gameState.shake + 2.5);
     for (let i = 0; i < 10; i++) {
@@ -1771,39 +1882,17 @@ function update(dt) {
     } else if (gs.nearCar) {
       const target = gs.nearCar;
       const wasPolice = target.role === "police" || target.type === "car_police" || target.type === "car_police_scooter";
+      const wasActivePolice = target.role === "police" && target.hasRider;
       const wasNpc = target.role === "npc";
-      const hadNpcRider = wasNpc && target.hasRider && isOpenRiderVehicle(target.type);
-      const oldRiderSprite = target.riderSprite;
+      if ((wasActivePolice || (wasNpc && target.hasRider))) {
+        ejectDriverFromCar(target, "hijack");
+      }
       target.role = "player";
       target.isPatrol = false;
       target.hasRider = true;
       player.car = target;
       gs.arrestProgress = 0;
       sound.playDoor();
-      if (hadNpcRider) {
-        const perp = target.angle + Math.PI * 0.5;
-        gs.peds.push({
-          x: target.x + Math.cos(perp) * 10,
-          y: target.y + Math.sin(perp) * 10,
-          vx: Math.cos(perp) * 42,
-          vy: Math.sin(perp) * 42,
-          sprite: oldRiderSprite || "ped_a",
-          dir: 0,
-          anim: 0,
-          state: "flee",
-          fleeTimer: 4.0,
-          wanderTimer: 2,
-          wanderAngle: perp,
-          hitCooldown: 0.8,
-          hp: 50,
-          maxHp: 50,
-          injured: false,
-          downTimer: 0,
-          airZ: 0,
-          airVz: 0,
-          tumbleAngle: 0,
-        });
-      }
       if (wasPolice) {
         addWanted(1);
         showToast(target.type === "car_police_scooter" ? "STOLE POLICE SCOOTER!" : "STOLE POLICE CRUISER!", PAL.magenta);
@@ -2192,8 +2281,15 @@ function update(dt) {
       }
     }
 
-    // 5-second fuse countdown on wrecked cars -> EXPLODE!
+    // 5-second fuse countdown on wrecked cars -> drivers bail out & flee, then EXPLODE!
     if (c.wrecked && !c.exploded) {
+      if (c !== player.car && c.hasRider && (c.role === "npc" || c.role === "police")) {
+        c.bailTimer = (c.bailTimer ?? 0.5) - dt;
+        if (c.bailTimer <= 0) {
+          ejectDriverFromCar(c, "bail");
+          c.role = "parked";
+        }
+      }
       c.explodeTimer = (c.explodeTimer ?? WRECK_EXPLODE_SEC) - dt;
       if (c.explodeTimer <= 0) {
         detonateCar(c);

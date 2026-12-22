@@ -87,7 +87,7 @@ export function createCar(type, x, y, angle, role = "npc") {
     isPatrol: false,
     patrolState: role === "police" ? "chase" : "patrol", // "patrol" | "chase"
     alertTimer: 0,
-    hasRider: role === "npc" || role === "player" || type === "car_police_scooter",
+    hasRider: role === "npc" || role === "player" || role === "police" || type === "car_police_scooter",
     riderSprite:
       type === "car_police_scooter"
         ? "police"
