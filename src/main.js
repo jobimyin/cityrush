@@ -1,8 +1,8 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261223";
-import { SoundEngine } from "./audio.js?v=20261228";
+import { loadAllAssets } from "./assets.js?v=20261234";
+import { SoundEngine } from "./audio.js?v=20261234";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261223";
-import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261223";
+import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
   WEAPONS,
   WEAPON_ORDER,
@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261230";
+} from "./entities.js?v=20261234";
 import { drawHud } from "./hud.js?v=20261231";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -53,10 +53,15 @@ const CHEAT_SPAWN_LIST = [
   { type: "car_police", label: "POLICE" },
   { type: "car_bus", label: "BRT BUS" },
   { type: "car_police_scooter", label: "COP MOTO" },
+  { type: "car_mobility", label: "MOBILITY" },
 ];
 const CHEAT_TP_LIST = ["MISSION", "BLACK MKT", "HOSPITAL", "REPAIR"];
 const CHEAT_MENU_COUNT = 11;
 const SETTINGS_MENU_COUNT = 5;
+
+function isOpenRiderVehicle(type) {
+  return type === "car_scooter" || type === "car_police_scooter" || type === "car_mobility";
+}
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d", { alpha: false });
@@ -737,7 +742,7 @@ function detonateCar(car) {
       const impulse = 130 * falloff;
       other.vx += nx * impulse;
       other.vy += ny * impulse;
-      if (other.type === "car_scooter" && other.role === "npc" && other.hasRider) {
+      if ((other.type === "car_scooter" || other.type === "car_mobility") && other.role === "npc" && other.hasRider) {
         ejectNpcFromScooter(other, nx * 130, ny * 130, 110 * falloff, false);
       }
       if (!other.wrecked) {
@@ -1310,7 +1315,7 @@ function handleCrashEffects(car, intensity) {
     spawnParticle(car.x, car.y - 3, Math.cos(a) * s, Math.sin(a) * s, i % 2 ? PAL.gold : PAL.orange, 0.3, 2);
   }
   // Scooter wall/obstacle crash -> eject rider flying off!
-  if ((car.type === "car_scooter" || car.type === "car_police_scooter") && intensity > 0.32) {
+  if (isOpenRiderVehicle(car.type) && intensity > 0.32) {
     const impactSpd = intensity * ((CAR_SPECS[car.type] && CAR_SPECS[car.type].maxSpeed) || 112);
     const fwd = forwardVec(car.angle);
     if (car === gameState.player.car) {
@@ -1741,12 +1746,38 @@ function update(dt) {
       const target = gs.nearCar;
       const wasPolice = target.role === "police" || target.type === "car_police" || target.type === "car_police_scooter";
       const wasNpc = target.role === "npc";
+      const hadNpcRider = wasNpc && target.hasRider && isOpenRiderVehicle(target.type);
+      const oldRiderSprite = target.riderSprite;
       target.role = "player";
       target.isPatrol = false;
       target.hasRider = true;
       player.car = target;
       gs.arrestProgress = 0;
       sound.playDoor();
+      if (hadNpcRider) {
+        const perp = target.angle + Math.PI * 0.5;
+        gs.peds.push({
+          x: target.x + Math.cos(perp) * 10,
+          y: target.y + Math.sin(perp) * 10,
+          vx: Math.cos(perp) * 42,
+          vy: Math.sin(perp) * 42,
+          sprite: oldRiderSprite || "ped_a",
+          dir: 0,
+          anim: 0,
+          state: "flee",
+          fleeTimer: 4.0,
+          wanderTimer: 2,
+          wanderAngle: perp,
+          hitCooldown: 0.8,
+          hp: 50,
+          maxHp: 50,
+          injured: false,
+          downTimer: 0,
+          airZ: 0,
+          airVz: 0,
+          tumbleAngle: 0,
+        });
+      }
       if (wasPolice) {
         addWanted(1);
         showToast(target.type === "car_police_scooter" ? "STOLE POLICE SCOOTER!" : "STOLE POLICE CRUISER!", PAL.magenta);
@@ -2226,15 +2257,15 @@ function update(dt) {
           b.vx += nx * imp;
           b.vy += ny * imp;
           if (relV > 38) {
-            // Scooter rider ejection on vehicle-vs-vehicle impact!
-            if (a.type === "car_scooter") {
+            // Scooter & Mobility Scooter rider ejection on vehicle-vs-vehicle impact!
+            if (isOpenRiderVehicle(a.type)) {
               if (a === player.car) {
                 ejectPlayerFromScooter(a, preAvx - nx * relV * 0.65, preAvy - ny * relV * 0.65, relV);
               } else if (a.role === "npc" && a.hasRider) {
                 ejectNpcFromScooter(a, preAvx - nx * relV * 0.9, preAvy - ny * relV * 0.9, relV, b === player.car);
               }
             }
-            if (b.type === "car_scooter") {
+            if (isOpenRiderVehicle(b.type)) {
               if (b === player.car) {
                 ejectPlayerFromScooter(b, preBvx + nx * relV * 0.65, preBvy + ny * relV * 0.65, relV);
               } else if (b.role === "npc" && b.hasRider) {
@@ -2726,7 +2757,7 @@ function render() {
       drawShadow: () => carStack.drawShadow(ctx, c.x - camX, c.y - camY, c.angle, 2, 3),
       drawBody: () => {
         carStack.draw(ctx, c.x - camX, c.y - camY, c.angle);
-        if ((c.type === "car_scooter" || c.type === "car_police_scooter") && c.hasRider && !c.wrecked) {
+        if (isOpenRiderVehicle(c.type) && c.hasRider && !c.wrecked) {
           const riderSheet = c === player.car
             ? assets.sprites.player
             : (assets.sprites[c.riderSprite] || assets.sprites.ped_a);

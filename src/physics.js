@@ -7,6 +7,7 @@ export const CAR_SPECS = {
   car_taxi:         { name: "TAXI",    maxSpeed: 138, accel: 185, brake: 235, turnRate: 3.4, grip: 6.6, driftGrip: 1.35, value: 700,  maxHp: 115, radius: 8 },
   car_bus:          { name: "BRT BUS", maxSpeed: 106, accel: 112, brake: 175, turnRate: 2.1, grip: 7.0, driftGrip: 2.2,  value: 900,  maxHp: 210, radius: 10 },
   car_scooter:        { name: "SCOOTER",  maxSpeed: 94,  accel: 150, brake: 235, turnRate: 4.3, grip: 7.4, driftGrip: 1.6,  value: 350,  maxHp: 55,  radius: 5.5 },
+  car_mobility:       { name: "MOBILITY", maxSpeed: 54,  accel: 95,  brake: 195, turnRate: 3.8, grip: 8.2, driftGrip: 2.5,  value: 220,  maxHp: 45,  radius: 5.5 },
   car_police_scooter: { name: "COP MOTO", maxSpeed: 102, accel: 165, brake: 245, turnRate: 4.5, grip: 7.5, driftGrip: 1.5,  value: 650,  maxHp: 80,  radius: 5.5 },
   car_sports:         { name: "SPORTS",   maxSpeed: 162, accel: 225, brake: 260, turnRate: 3.5, grip: 6.8, driftGrip: 1.25, value: 1000, maxHp: 85,  radius: 8 },
   car_police:         { name: "POLICE",   maxSpeed: 148, accel: 205, brake: 245, turnRate: 3.4, grip: 6.6, driftGrip: 1.45, value: 850,  maxHp: 130, radius: 8 },

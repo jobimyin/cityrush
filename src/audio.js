@@ -330,7 +330,11 @@ export class SoundEngine {
   playHorn(carType = "car_sedan_teal", volScale = 1.0, bus = "sfx") {
     if (!this.started || !this.ctx || this.muted || volScale <= 0.05) return;
     const v = Math.min(1, volScale);
-    if (carType === "car_scooter" || carType === "car_police_scooter") {
+    if (carType === "car_mobility") {
+      // Cute electric mobility scooter warning chirp ("叮叮!")
+      this.playTone(980, 960, 0.065, "triangle", 0.03 * v, bus);
+      setTimeout(() => this.playTone(1180, 1150, 0.075, "triangle", 0.03 * v, bus), 85);
+    } else if (carType === "car_scooter" || carType === "car_police_scooter") {
       // Classic Taiwanese scooter double-beep ("逼逼!")
       this.playTone(640, 625, 0.075, "square", 0.032 * v, bus);
       setTimeout(() => this.playTone(660, 640, 0.085, "square", 0.034 * v, bus), 95);

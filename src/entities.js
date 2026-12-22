@@ -1,5 +1,5 @@
 // Entities: Player, Traffic & Police Vehicles, Pedestrians, Black Market Dealer, Weapons, Skid Marks & Particles
-import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261223";
+import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import { PAL } from "./palette.js";
 
 export const WEAPON_ORDER = ["fist", "bat", "pistol", "smg", "grenade"];
@@ -20,12 +20,16 @@ export const BLACK_MARKET_ITEMS = [
   { id: "grenade", key: "5", name: "GRENADE X3",   price: 1800, desc: "EXPLOSIVE" },
 ];
 
+const PED_SPRITES = ["ped_a", "ped_b", "ped_bald", "ped_woman", "ped_oldman", "ped_oldwoman"];
+const SCOOTER_RIDER_SPRITES = ["ped_a", "ped_b", "ped_bald", "ped_woman"];
+const ELDER_RIDER_SPRITES = ["ped_oldman", "ped_oldwoman"];
+
 const DISTRICT_TRAFFIC_POOLS = {
-  boulevard: ["car_scooter", "car_scooter", "car_scooter", "car_bus", "car_bus", "car_taxi", "car_taxi", "car_sports", "car_sedan_teal"],
-  fengjia:   ["car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_taxi", "car_sedan_orange", "car_sedan_cream"],
-  seventh:   ["car_scooter", "car_scooter", "car_sports", "car_sports", "car_taxi", "car_sedan_teal", "car_sedan_cream", "car_bus"],
+  boulevard: ["car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_bus", "car_bus", "car_taxi", "car_taxi", "car_sports", "car_sedan_teal"],
+  fengjia:   ["car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_mobility", "car_taxi", "car_sedan_orange", "car_sedan_cream"],
+  seventh:   ["car_scooter", "car_scooter", "car_mobility", "car_sports", "car_sports", "car_taxi", "car_sedan_teal", "car_sedan_cream", "car_bus"],
   harbor:    ["car_scooter", "car_scooter", "car_sedan_orange", "car_sedan_teal", "car_bus", "car_taxi"],
-  default:   ["car_scooter", "car_scooter", "car_scooter", "car_taxi", "car_sedan_teal", "car_sedan_orange", "car_sedan_cream", "car_bus", "car_sports"],
+  default:   ["car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_mobility", "car_taxi", "car_sedan_teal", "car_sedan_orange", "car_sedan_cream", "car_bus", "car_sports"],
 };
 
 export function pickDistrictCarType(districtId) {
@@ -45,7 +49,8 @@ const DIR_VEC = [
 export function createCar(type, x, y, angle, role = "npc") {
   const spec = CAR_SPECS[type] || CAR_SPECS.car_sedan_teal;
   const baseCruise =
-    (type === "car_scooter" || type === "car_police_scooter") ? 36 + Math.random() * 10
+    type === "car_mobility" ? 22 + Math.random() * 8
+    : (type === "car_scooter" || type === "car_police_scooter") ? 36 + Math.random() * 10
     : type === "car_bus" ? 42 + Math.random() * 10
     : 48 + Math.random() * 14;
   return {
@@ -83,7 +88,12 @@ export function createCar(type, x, y, angle, role = "npc") {
     patrolState: role === "police" ? "chase" : "patrol", // "patrol" | "chase"
     alertTimer: 0,
     hasRider: role === "npc" || role === "player" || type === "car_police_scooter",
-    riderSprite: type === "car_police_scooter" ? "police" : (Math.random() < 0.5 ? "ped_a" : "ped_b"),
+    riderSprite:
+      type === "car_police_scooter"
+        ? "police"
+        : type === "car_mobility"
+        ? ELDER_RIDER_SPRITES[Math.floor(Math.random() * ELDER_RIDER_SPRITES.length)]
+        : SCOOTER_RIDER_SPRITES[Math.floor(Math.random() * SCOOTER_RIDER_SPRITES.length)],
   };
 }
 
@@ -285,8 +295,8 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
       const ahead = ox * fwd.x + oy * fwd.y;
       const latSigned = ox * right.x + oy * right.y;
       const lateral = Math.abs(latSigned);
-      const isScooterLike = car.type === "car_scooter" || car.type === "car_police_scooter";
-      const otherScooterLike = other.type === "car_scooter" || other.type === "car_police_scooter";
+      const isScooterLike = car.type === "car_scooter" || car.type === "car_police_scooter" || car.type === "car_mobility";
+      const otherScooterLike = other.type === "car_scooter" || other.type === "car_police_scooter" || other.type === "car_mobility";
       const stopDist = (isScooterLike && otherScooterLike) ? 18 : 24;
       if (ahead > 6 && ahead < 44 && lateral < 10.5) {
         if (ahead < stopDist) {
@@ -481,7 +491,7 @@ export function spawnPedestrians(world, centerX, centerY, count = 20) {
       y: n.y + (Math.random() - 0.5) * 6,
       vx: 0,
       vy: 0,
-      sprite: i % 2 === 0 ? "ped_a" : "ped_b",
+      sprite: PED_SPRITES[i % PED_SPRITES.length],
       dir: Math.floor(Math.random() * 4), // 0=down,1=up,2=left,3=right
       anim: Math.random() * 4,
       state: "walk", // "walk" | "flee" | "down"
@@ -1158,7 +1168,7 @@ export function drawCarLights(ctx, car, camX, camY, time) {
   const sy = car.y - camY - 3;
 
   // Warm dusk headlight cone (scaled for scooter vs car vs bus)
-  const isScooter = car.type === "car_scooter" || car.type === "car_police_scooter";
+  const isScooter = car.type === "car_scooter" || car.type === "car_police_scooter" || car.type === "car_mobility";
   const isBus = car.type === "car_bus";
   const coneLen = isScooter ? 24 : isBus ? 40 : 34;
   const spread = isScooter ? 8 : isBus ? 15 : 13;
