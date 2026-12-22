@@ -2094,17 +2094,34 @@ function update(dt) {
       if (len > 0) {
         mx /= len;
         my /= len;
-        const walkSpeed = player.hp < 35 ? 38 : 54; // Slightly slower when critically injured
+        const sprinting = !!keys["shift"];
+        player.sprinting = sprinting;
+        const walkSpeed = sprinting
+          ? (player.hp < 35 ? 60 : 88)
+          : (player.hp < 35 ? 38 : 54);
         const nx = player.x + mx * walkSpeed * dt;
         const ny = player.y + my * walkSpeed * dt;
         if (!world.collidesCircle(nx, player.y, 4)) player.x = nx;
         if (!world.collidesCircle(player.x, ny, 4)) player.y = ny;
 
-        player.anim += dt * 9;
+        player.anim += dt * (sprinting ? 14.5 : 9);
         gs.footstepTimer -= dt;
         if (gs.footstepTimer <= 0) {
-          gs.footstepTimer = player.hp < 35 ? 0.34 : 0.25;
+          gs.footstepTimer = sprinting
+            ? (player.hp < 35 ? 0.23 : 0.16)
+            : (player.hp < 35 ? 0.34 : 0.25);
           sound.playFootstep();
+          if (sprinting) {
+            spawnParticle(
+              player.x - mx * 3,
+              player.y + 3,
+              -mx * 12 + (Math.random() - 0.5) * 8,
+              -my * 12 + (Math.random() - 0.5) * 8,
+              PAL.concMd,
+              0.22,
+              1
+            );
+          }
         }
         if (Math.abs(mx) > Math.abs(my)) {
           player.dir = mx < 0 ? 2 : 3;
@@ -2112,6 +2129,7 @@ function update(dt) {
           player.dir = my < 0 ? 1 : 0;
         }
       } else {
+        player.sprinting = false;
         player.anim = 0;
         gs.footstepTimer = 0.08;
       }
