@@ -453,6 +453,157 @@ function createMobilityScooterStack() {
   return { canvas: c, slices };
 }
 
+function createGoldenJaguarStack() {
+  // Procedural 24-slice sprite stack for Taichung's iconic 金錢豹 (Golden Jaguar) palace
+  // Baroque neoclassical cream-and-gold facade, crimson red-carpet entrance, neon marquee & golden crown dome
+  const fw = 40;
+  const fh = 30;
+  const slices = 24;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Grand marble plinth + red-carpet entrance facing south (Taiwan Blvd)
+  for (let z = 0; z <= 1; z++) {
+    px(z, 1, 2, 38, 25, PAL.ink);
+    px(z, 2, 3, 36, 23, z === 0 ? PAL.sand : PAL.cream);
+    // Projecting front entrance steps & crimson red carpet
+    px(z, 14, 25, 12, 5, PAL.ink);
+    px(z, 15, 25, 10, 4, PAL.cream);
+    px(z, 17, 24, 6, 6, z === 0 ? PAL.crimMd : PAL.magenta);
+    px(z, 18, 25, 4, 5, PAL.gold);
+    px(z, 19, 25, 2, 5, PAL.crimMd);
+  }
+
+  // z=2..6: Grand ground-floor neoclassical colonnade & glowing golden lobby archway
+  for (let z = 2; z <= 6; z++) {
+    px(z, 2, 3, 36, 23, PAL.ink);
+    px(z, 3, 4, 34, 21, PAL.crimDk);
+    // Warm cream/sand perimeter walls
+    px(z, 3, 4, 34, 2, PAL.sand);
+    px(z, 3, 4, 2, 21, PAL.sand);
+    px(z, 35, 4, 2, 21, PAL.sand);
+    px(z, 3, 23, 34, 2, PAL.cream);
+
+    // Tall backlit palace windows along sides & front
+    for (let wx = 6; wx <= 32; wx += 4) {
+      if (wx >= 15 && wx <= 23) continue; // reserve center for grand archway
+      px(z, wx, 23, 2, 2, z % 2 === 0 ? PAL.gold : PAL.orange);
+      px(z, wx, 4, 2, 2, PAL.gold);
+    }
+    for (let wy = 7; wy <= 20; wy += 4) {
+      px(z, 3, wy, 2, 2, z % 2 === 0 ? PAL.gold : PAL.orange);
+      px(z, 35, wy, 2, 2, z % 2 === 0 ? PAL.gold : PAL.orange);
+    }
+
+    // Grand Corinthian portico columns flanking the south entrance
+    for (const cx of [13, 16, 22, 25]) {
+      px(z, cx, 24, 2, 3, z === 6 ? PAL.gold : PAL.cream);
+    }
+    // Glowing arched lobby doorway
+    px(z, 18, 23, 4, 3, z >= 5 ? PAL.gold : PAL.magenta);
+  }
+
+  // z=7..8: Ornate projecting gold & neon marquee cornice band
+  for (let z = 7; z <= 8; z++) {
+    px(z, 1, 2, 38, 26, PAL.ink);
+    px(z, 2, 3, 36, 24, z === 7 ? PAL.orange : PAL.gold);
+    px(z, 4, 5, 32, 20, PAL.crimDk);
+    // Neon marquee bulbs along front & sides
+    for (let mx = 4; mx <= 34; mx += 3) {
+      px(z, mx, 26, 2, 1, (mx + z) % 2 === 0 ? PAL.cream : PAL.magenta);
+      px(z, mx, 3, 2, 1, PAL.gold);
+    }
+    // Front canopy roof over the portico
+    px(z, 12, 26, 16, 3, PAL.ink);
+    px(z, 13, 26, 14, 2, z === 7 ? PAL.gold : PAL.cream);
+    px(z, 16, 27, 8, 1, PAL.magenta);
+  }
+
+  // z=9..15: Upper baroque palace floors (cream pilasters + dark-blue/gold arched windows)
+  for (let z = 9; z <= 15; z++) {
+    px(z, 3, 4, 34, 21, PAL.ink);
+    px(z, 4, 5, 32, 19, PAL.sand);
+    px(z, 5, 6, 30, 17, PAL.shadow);
+    // Cream facade rim
+    px(z, 4, 5, 32, 2, PAL.cream);
+    px(z, 4, 22, 32, 2, PAL.cream);
+    px(z, 4, 5, 2, 19, PAL.cream);
+    px(z, 34, 5, 2, 19, PAL.cream);
+
+    // Repeating baroque windows & gold pilasters
+    const winCol = (z === 11 || z === 12 || z === 14) ? PAL.gold : PAL.glassDk;
+    for (let wx = 6; wx <= 32; wx += 4) {
+      px(z, wx, 22, 2, 2, winCol);
+      px(z, wx, 5, 2, 2, winCol);
+    }
+    for (let wy = 8; wy <= 19; wy += 4) {
+      px(z, 4, wy, 2, 2, winCol);
+      px(z, 34, wy, 2, 2, winCol);
+    }
+    // Corner gold accents
+    px(z, 4, 22, 2, 2, PAL.gold);
+    px(z, 34, 22, 2, 2, PAL.gold);
+    px(z, 4, 5, 2, 2, PAL.gold);
+    px(z, 34, 5, 2, 2, PAL.gold);
+    // Mid-level gold trim band at z=12
+    if (z === 12) {
+      px(z, 3, 23, 34, 1, PAL.gold);
+      px(z, 3, 4, 34, 1, PAL.gold);
+    }
+  }
+
+  // z=16..17: Upper grand crown cornice & balustrade
+  for (let z = 16; z <= 17; z++) {
+    px(z, 2, 3, 36, 23, PAL.ink);
+    px(z, 3, 4, 34, 21, z === 16 ? PAL.orange : PAL.gold);
+    px(z, 5, 6, 30, 17, PAL.rustDk);
+    // Cream crown highlights
+    px(z, 3, 24, 34, 1, PAL.cream);
+    for (let bx = 5; bx <= 33; bx += 4) {
+      px(z, bx, 23, 2, 1, PAL.magenta);
+    }
+  }
+
+  // z=18..20: Recessed rooftop terrace + baroque dome drum & grand neon sign frame
+  for (let z = 18; z <= 20; z++) {
+    px(z, 6, 7, 28, 15, PAL.ink);
+    px(z, 7, 8, 26, 13, PAL.crimDk);
+    px(z, 8, 9, 24, 11, PAL.rustDk);
+    // Front rooftop neon billboard strip (iconic 金錢豹 glowing sign)
+    px(z, 10, 20, 20, 2, PAL.ink);
+    px(z, 11, 20, 18, 2, z === 19 ? PAL.magenta : PAL.gold);
+    if (z === 19) {
+      for (let sx = 12; sx <= 26; sx += 3) {
+        px(z, sx, 20, 2, 1, PAL.cream);
+      }
+    }
+    // Central octagonal golden dome base
+    px(z, 14, 10, 12, 9, PAL.orange);
+    px(z, 15, 11, 10, 7, PAL.gold);
+  }
+
+  // z=21..23: Iconic stepped golden baroque dome & bright crown finial
+  px(21, 14, 10, 12, 9, PAL.ink);
+  px(21, 15, 11, 10, 7, PAL.orange);
+  px(21, 16, 12, 8, 5, PAL.gold);
+
+  px(22, 16, 11, 8, 7, PAL.ink);
+  px(22, 17, 12, 6, 5, PAL.gold);
+  px(22, 18, 13, 4, 3, PAL.cream);
+
+  px(23, 18, 13, 4, 3, PAL.gold);
+  px(23, 19, 14, 2, 1, PAL.cream);
+
+  return { canvas: c, slices };
+}
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -500,6 +651,10 @@ export async function loadAllAssets() {
   // Procedural sprite stack for Mobility Scooter (電動代步車)
   const mobStack = createMobilityScooterStack();
   stacks.car_mobility = new StackCache(mobStack.canvas, mobStack.slices, false);
+
+  // Procedural static sprite stack for 金錢豹 (Golden Jaguar) Taichung landmark
+  const jaguarStack = createGoldenJaguarStack();
+  stacks.bldg_golden_jaguar = new StackCache(jaguarStack.canvas, jaguarStack.slices, true);
 
   const tiles = {};
   await Promise.all(

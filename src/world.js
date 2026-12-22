@@ -98,6 +98,7 @@ export class World {
     this.policeStation = null;
     this.hospital = null;
     this.repairShop = null;
+    this.goldenJaguar = null;
 
     // Spatial hash grids for O(1) collision and viewport queries
     this.gridCols = Math.ceil(WORLD_W / CELL_SIZE);
@@ -482,6 +483,35 @@ export class World {
             serviceRadius: 28,
           };
           this.landmarks.push({ name: "AUTO REPAIR", x: bldgX, y: bldgY, offsetY: -28, landmarkType: "repair" });
+          continue;
+        }
+
+        // I. Golden Jaguar (金錢豹) at the iconic Taiwan Blvd × Wenxin Rd corner: bcol=4, brow=3
+        if (bcol === 4 && brow === 3) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const gx = cxTile * TILE;
+          const gy = (cyTile - 0.2) * TILE;
+          this.addBuilding("bldg_golden_jaguar", gx, gy, 38, 26);
+          // Grand nightlife plaza: glowing neon signs, palm trees & warm street lamps
+          this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by1 + 0.2) * TILE);
+          this.addProp("prop_neonsign", (bx1 - 0.2) * TILE, (by1 + 0.2) * TILE);
+          this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_neonsign", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_palm", (bx0 + 2.2) * TILE, (by1 - 1.2) * TILE);
+          this.addProp("prop_palm", (bx1 - 1.4) * TILE, (by1 - 1.2) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.6) * TILE, cyTile * TILE);
+          this.addProp("prop_lamp", (bx1 + 0.4) * TILE, cyTile * TILE);
+          this.goldenJaguar = {
+            x: gx,
+            y: gy,
+            lights: [
+              { x: gx - 14, y: gy + 10 },
+              { x: gx, y: gy + 12 },
+              { x: gx + 14, y: gy + 10 },
+              { x: gx, y: gy - 16 },
+            ],
+          };
+          this.landmarks.push({ name: "GOLDEN JAGUAR", x: gx, y: gy, offsetY: -36 });
           continue;
         }
 

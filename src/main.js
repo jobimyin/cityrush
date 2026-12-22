@@ -1,7 +1,7 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261234";
+import { loadAllAssets } from "./assets.js?v=20261238";
 import { SoundEngine } from "./audio.js?v=20261234";
-import { World, WORLD_W, WORLD_H } from "./world.js?v=20261223";
+import { World, WORLD_W, WORLD_H } from "./world.js?v=20261238";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
   WEAPONS,
@@ -2968,6 +2968,28 @@ function render() {
       ctx.fill();
       ctx.fillStyle = isRed ? PAL.magenta : PAL.skyRef;
       ctx.fillRect(bx - 1, by - 1, 3, 2);
+      ctx.restore();
+    });
+  }
+  // Golden Jaguar (金錢豹) glowing gold & magenta marquee spotlights
+  if (world.goldenJaguar) {
+    const pulse = 0.55 + Math.sin(gs.time * 4.5) * 0.25;
+    const alt = Math.floor(gs.time * 4) % 2;
+    world.goldenJaguar.lights.forEach((lt, idx) => {
+      const lx = Math.round(lt.x - camX);
+      const ly = Math.round(lt.y - camY);
+      if (lx < -20 || lx > VIEW_W + 20 || ly < -20 || ly > VIEW_H + 20) return;
+      const isCrown = idx === 3;
+      const isGold = isCrown || (idx + alt) % 2 === 0;
+      ctx.save();
+      ctx.fillStyle = isGold
+        ? `rgba(255, 212, 120, ${(pulse * (isCrown ? 0.52 : 0.38)).toFixed(2)})`
+        : `rgba(242, 68, 114, ${(pulse * 0.36).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(lx, ly, isCrown ? 14 : 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isGold ? PAL.gold : PAL.magenta;
+      ctx.fillRect(lx - 1, ly - 1, 2, 2);
       ctx.restore();
     });
   }
