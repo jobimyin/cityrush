@@ -644,12 +644,9 @@ function maintainTraffic() {
       if (gs.cars.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 36)) continue;
       const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
       const mob = createCar("car_mobility", pt.x, pt.y, angles[edge.dir], "npc");
-      mob.nodeId = edge.to;
+      mob.nodeId = node.id;
       mob.dir = edge.dir;
-      const nextNode = world.roadNodes[edge.to];
-      const targetPt = world.getLanePoint(nextNode, edge.dir);
-      mob.targetX = targetPt.x;
-      mob.targetY = targetPt.y;
+      pickNextTrafficTarget(mob, world);
       gs.cars.push(mob);
       break;
     }
