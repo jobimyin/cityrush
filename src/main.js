@@ -32,8 +32,8 @@ import { drawHud } from "./hud.js?v=20261231";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
-const VIEW_W = 320;
-const VIEW_H = 180;
+let VIEW_W = 320;
+let VIEW_H = 180;
 const COP_SIGHT_RANGE = 115;
 const RED_ZONE_ESCAPE_SEC = 6.0;
 const MIN_DRIVABLE_CIV_CARS = 18;
@@ -70,13 +70,32 @@ if (isTouchDevice) {
   document.body.classList.add("is-touch");
 }
 
-// Desktop: integer-scale crisply; Touch devices: full-fit landscape with pixelated scaling
+// Desktop: fixed 320x180 integer-scale; Touch devices: dynamic widescreen full-bleed + slight zoom-in
 function fitCanvas() {
   if (isTouchDevice) {
-    const scale = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
-    canvas.style.width = `${Math.floor(VIEW_W * scale)}px`;
-    canvas.style.height = `${Math.floor(VIEW_H * scale)}px`;
+    const vv = window.visualViewport;
+    const vw = Math.max(1, Math.round(vv ? vv.width : window.innerWidth));
+    const vh = Math.max(1, Math.round(vv ? vv.height : window.innerHeight));
+    const aspect = vw / vh;
+    const nextH = 158; // Zoomed in vs 180 (~14% bigger sprites) while still fitting all menus (max 156px)
+    const nextW = Math.max(240, Math.min(440, Math.round(nextH * aspect)));
+    if (VIEW_W !== nextW || VIEW_H !== nextH || canvas.width !== nextW || canvas.height !== nextH) {
+      VIEW_W = nextW;
+      VIEW_H = nextH;
+      canvas.width = VIEW_W;
+      canvas.height = VIEW_H;
+      ctx.imageSmoothingEnabled = false;
+    }
+    canvas.style.width = `${vw}px`;
+    canvas.style.height = `${vh}px`;
   } else {
+    if (VIEW_W !== 320 || VIEW_H !== 180) {
+      VIEW_W = 320;
+      VIEW_H = 180;
+      canvas.width = VIEW_W;
+      canvas.height = VIEW_H;
+      ctx.imageSmoothingEnabled = false;
+    }
     const maxW = window.innerWidth - 24;
     const maxH = window.innerHeight - 48;
     const scale = Math.max(1, Math.floor(Math.min(maxW / VIEW_W, maxH / VIEW_H)));
@@ -86,6 +105,10 @@ function fitCanvas() {
 }
 window.addEventListener("resize", fitCanvas);
 window.addEventListener("orientationchange", () => setTimeout(fitCanvas, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", fitCanvas);
+}
+document.addEventListener("fullscreenchange", () => setTimeout(fitCanvas, 80));
 fitCanvas();
 
 // Input state
@@ -2968,6 +2991,18 @@ function render() {
 }
 
 // --- Mobile / Touch Landscape Controller Wiring ---
+const TOUCH_ICONS = {
+  atk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
+  gas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 14 12 9 17 14"/><polyline points="7 20 12 15 17 20"/><line x1="12" y1="4" x2="12" y2="5"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+  wpn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  horn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
+  fullEnter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  fullExit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+};
+
 const touchDom = {
   stick: document.getElementById("touch-stick"),
   knob: document.getElementById("touch-knob"),
@@ -2978,9 +3013,14 @@ const touchDom = {
   map: document.getElementById("btn-map"),
   set: document.getElementById("btn-set"),
   cheat: document.getElementById("btn-cheat"),
+  full: document.getElementById("btn-full"),
   forcePlay: document.getElementById("btn-force-play"),
 };
 let lastTouchUiSig = "";
+
+function isFullscreenActive() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
 
 function syncTouchUi(gs) {
   if (!isTouchDevice || !gs || !touchDom.atk) return;
@@ -2988,27 +3028,35 @@ function syncTouchUi(gs) {
   const inOverlay = inMenu || showFullMap;
   const inCar = !!gs.player.car;
   const hasPrompt = !!(gs.servicePrompt && !inOverlay);
-  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}`;
+  const isFull = isFullscreenActive();
+  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}${isFull ? 1 : 0}`;
   if (sig === lastTouchUiSig) return;
   lastTouchUiSig = sig;
 
   if (inMenu) {
-    touchDom.atk.textContent = "OK";
+    touchDom.atk.innerHTML = TOUCH_ICONS.ok;
     touchDom.atk.classList.remove("gas-mode");
+    touchDom.atk.classList.add("ok-mode");
   } else if (inCar) {
-    touchDom.atk.textContent = "GAS";
+    touchDom.atk.innerHTML = TOUCH_ICONS.gas;
     touchDom.atk.classList.add("gas-mode");
+    touchDom.atk.classList.remove("ok-mode");
   } else {
-    touchDom.atk.textContent = "ATK";
+    touchDom.atk.innerHTML = TOUCH_ICONS.atk;
     touchDom.atk.classList.remove("gas-mode");
+    touchDom.atk.classList.remove("ok-mode");
   }
 
-  touchDom.car.textContent = inOverlay ? "BACK" : "CAR";
-  touchDom.wpn.textContent = inCar ? "HORN" : "WPN";
+  touchDom.car.innerHTML = inOverlay ? TOUCH_ICONS.back : TOUCH_ICONS.car;
+  touchDom.wpn.innerHTML = inCar ? TOUCH_ICONS.horn : TOUCH_ICONS.wpn;
   touchDom.use.classList.toggle("highlight", hasPrompt);
   touchDom.map.classList.toggle("active", !!showFullMap);
   touchDom.set.classList.toggle("active", !!gs.settingsMenuOpen);
   touchDom.cheat.classList.toggle("active", !!gs.cheatMenuOpen);
+  if (touchDom.full) {
+    touchDom.full.innerHTML = isFull ? TOUCH_ICONS.fullExit : TOUCH_ICONS.fullEnter;
+    touchDom.full.classList.toggle("active", isFull);
+  }
 }
 
 function setupTouchControls() {
@@ -3184,6 +3232,34 @@ function setupTouchControls() {
       showFullMap = false;
     }
   });
+  if (touchDom.full) {
+    touchDom.full.addEventListener("click", () => {
+      sound.unlock();
+      const docEl = document.documentElement;
+      if (isFullscreenActive()) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exitFn) exitFn.call(document).catch?.(() => {});
+      } else {
+        const reqFn = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (reqFn) {
+          try {
+            const p = reqFn.call(docEl);
+            if (p && typeof p.catch === "function") {
+              p.catch(() => showToast("ADD TO HOME SCREEN FOR FULLSCREEN", PAL.cyan, 2.4));
+            }
+          } catch (_) {
+            showToast("ADD TO HOME SCREEN FOR FULLSCREEN", PAL.cyan, 2.4);
+          }
+        } else {
+          showToast("ADD TO HOME SCREEN FOR FULLSCREEN", PAL.cyan, 2.4);
+        }
+      }
+      setTimeout(() => {
+        lastTouchUiSig = "";
+        fitCanvas();
+      }, 150);
+    });
+  }
 }
 
 setupTouchControls();

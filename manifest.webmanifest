@@ -1,0 +1,9 @@
+{
+  "name": "City Rush — Taichung",
+  "short_name": "City Rush",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d0b1a",
+  "theme_color": "#0d0b1a"
+}
