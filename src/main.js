@@ -2237,7 +2237,10 @@ function update(dt) {
           player.airVz = Math.min(125, 58 + spd * 0.55);
           player.tumbleAngle = 0;
           player.ragdollTimer = Math.min(0.85, 0.35 + spd * 0.004);
-          if (c.role === "npc") c.stopTimer = 1.2;
+          if (c.role === "npc") {
+            c.stopTimer = Math.max(c.stopTimer || 0, 2.0);
+            c.stuckTimer = 0;
+          }
           gs.shake = Math.min(5, gs.shake + 3.5);
           sound.playHurt();
           for (let k = 0; k < 7; k++) {
@@ -2506,7 +2509,8 @@ function update(dt) {
       spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.38, 2);
     }
     if (car.role === "npc") {
-      car.stopTimer = 1.2;
+      car.stopTimer = Math.max(car.stopTimer || 0, 2.0);
+      car.stuckTimer = 0;
     }
     if (car === player.car) {
       addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
@@ -2644,6 +2648,10 @@ function update(dt) {
       const s = 18 + Math.random() * 35;
       spawnParticle(cop.x, cop.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.skyRef, 0.38, 2);
     }
+    if (car.role === "npc") {
+      car.stopTimer = Math.max(car.stopTimer || 0, 2.0);
+      car.stuckTimer = 0;
+    }
     if (car === player.car) {
       addWanted(2);
       handleCrashEffects(player.car, 0.35);
@@ -2667,6 +2675,10 @@ function update(dt) {
       if (dealer.hp <= 0) {
         gs.shopOpen = false;
         showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
+      }
+      if (car.role === "npc") {
+        car.stopTimer = Math.max(car.stopTimer || 0, 2.0);
+        car.stuckTimer = 0;
       }
       if (car === player.car) {
         alertNearbyPatrols(dealer.x, dealer.y, 1, "HIT AND RUN");
