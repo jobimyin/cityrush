@@ -28,7 +28,7 @@ import {
   drawTrafficLightPole,
   drawTrafficLightGlow,
 } from "./entities.js?v=20261230";
-import { drawHud } from "./hud.js?v=20261228";
+import { drawHud } from "./hud.js?v=20261231";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -62,15 +62,30 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d", { alpha: false });
 ctx.imageSmoothingEnabled = false;
 
-// Integer-scale canvas to fit viewport crisply
+const isTouchDevice =
+  window.matchMedia("(pointer: coarse)").matches ||
+  "ontouchstart" in window ||
+  (navigator.maxTouchPoints || 0) > 0;
+if (isTouchDevice) {
+  document.body.classList.add("is-touch");
+}
+
+// Desktop: integer-scale crisply; Touch devices: full-fit landscape with pixelated scaling
 function fitCanvas() {
-  const maxW = window.innerWidth - 24;
-  const maxH = window.innerHeight - 48;
-  const scale = Math.max(1, Math.floor(Math.min(maxW / VIEW_W, maxH / VIEW_H)));
-  canvas.style.width = `${VIEW_W * scale}px`;
-  canvas.style.height = `${VIEW_H * scale}px`;
+  if (isTouchDevice) {
+    const scale = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
+    canvas.style.width = `${Math.floor(VIEW_W * scale)}px`;
+    canvas.style.height = `${Math.floor(VIEW_H * scale)}px`;
+  } else {
+    const maxW = window.innerWidth - 24;
+    const maxH = window.innerHeight - 48;
+    const scale = Math.max(1, Math.floor(Math.min(maxW / VIEW_W, maxH / VIEW_H)));
+    canvas.style.width = `${VIEW_W * scale}px`;
+    canvas.style.height = `${VIEW_H * scale}px`;
+  }
 }
 window.addEventListener("resize", fitCanvas);
+window.addEventListener("orientationchange", () => setTimeout(fitCanvas, 120));
 fitCanvas();
 
 // Input state
@@ -88,6 +103,82 @@ let mouseCanvasY = VIEW_H * 0.5;
 let showFps = false;
 let showFullMap = false;
 
+// Virtual touch controller state (used on mobile/tablet landscape mode)
+const touchInput = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+  gas: false,
+  attack: false,
+  aimActive: false,
+  aimAngle: 0,
+  menuNavCooldown: 0,
+};
+
+function handleMenuNav(dir) {
+  if (!gameState) return false;
+  if (gameState.settingsMenuOpen) {
+    if (dir === "up") gameState.settingsMenuIdx = (gameState.settingsMenuIdx - 1 + SETTINGS_MENU_COUNT) % SETTINGS_MENU_COUNT;
+    else if (dir === "down") gameState.settingsMenuIdx = (gameState.settingsMenuIdx + 1) % SETTINGS_MENU_COUNT;
+    else if (dir === "left") adjustSettingsItem(gameState.settingsMenuIdx, -0.1);
+    else if (dir === "right") adjustSettingsItem(gameState.settingsMenuIdx, 0.1);
+    return true;
+  }
+  if (gameState.cheatMenuOpen) {
+    if (dir === "up") gameState.cheatMenuIdx = (gameState.cheatMenuIdx - 1 + CHEAT_MENU_COUNT) % CHEAT_MENU_COUNT;
+    else if (dir === "down") gameState.cheatMenuIdx = (gameState.cheatMenuIdx + 1) % CHEAT_MENU_COUNT;
+    else if (dir === "left") {
+      if (gameState.cheatMenuIdx === 7) {
+        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx - 1 + CHEAT_SPAWN_LIST.length) % CHEAT_SPAWN_LIST.length;
+      } else if (gameState.cheatMenuIdx === 8) {
+        gameState.cheatTpIdx = (gameState.cheatTpIdx - 1 + CHEAT_TP_LIST.length) % CHEAT_TP_LIST.length;
+      }
+    } else if (dir === "right") {
+      if (gameState.cheatMenuIdx === 7) {
+        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx + 1) % CHEAT_SPAWN_LIST.length;
+      } else if (gameState.cheatMenuIdx === 8) {
+        gameState.cheatTpIdx = (gameState.cheatTpIdx + 1) % CHEAT_TP_LIST.length;
+      }
+    }
+    return true;
+  }
+  if (gameState.shopOpen) {
+    const n = BLACK_MARKET_ITEMS.length;
+    if (dir === "up") gameState.shopIdx = (gameState.shopIdx - 1 + n) % n;
+    else if (dir === "down") gameState.shopIdx = (gameState.shopIdx + 1) % n;
+    return true;
+  }
+  return false;
+}
+
+function handleMenuConfirm() {
+  if (!gameState) return false;
+  if (gameState.settingsMenuOpen) {
+    adjustSettingsItem(gameState.settingsMenuIdx, 0);
+    return true;
+  }
+  if (gameState.cheatMenuOpen) {
+    triggerCheatItem(gameState.cheatMenuIdx);
+    return true;
+  }
+  if (gameState.shopOpen) {
+    const item = BLACK_MARKET_ITEMS[gameState.shopIdx || 0];
+    if (item) buyBlackMarketItem(item.key);
+    return true;
+  }
+  return false;
+}
+
+function closeActiveOverlay() {
+  if (!gameState) return false;
+  if (gameState.settingsMenuOpen) { gameState.settingsMenuOpen = false; return true; }
+  if (gameState.cheatMenuOpen) { gameState.cheatMenuOpen = false; return true; }
+  if (gameState.shopOpen) { gameState.shopOpen = false; return true; }
+  if (showFullMap) { showFullMap = false; return true; }
+  return false;
+}
+
 const sound = new SoundEngine();
 
 function updateMouseCanvasPos(e) {
@@ -100,7 +191,7 @@ function updateMouseCanvasPos(e) {
 
 canvas.addEventListener("mousemove", updateMouseCanvasPos);
 canvas.addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return;
+  if (isTouchDevice || e.button !== 0) return;
   sound.unlock();
   updateMouseCanvasPos(e);
   mouseDown = true;
@@ -140,47 +231,18 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
-  // Settings Menu navigation & adjustment
-  if (gameState && gameState.settingsMenuOpen) {
+  // Settings / Cheat / Shop Menu navigation & adjustment
+  if (gameState && (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen)) {
     if (k === "escape") {
-      gameState.settingsMenuOpen = false;
-    } else if (k === "arrowup" || k === "w") {
-      gameState.settingsMenuIdx = (gameState.settingsMenuIdx - 1 + SETTINGS_MENU_COUNT) % SETTINGS_MENU_COUNT;
-    } else if (k === "arrowdown" || k === "s") {
-      gameState.settingsMenuIdx = (gameState.settingsMenuIdx + 1) % SETTINGS_MENU_COUNT;
-    } else if (k === "arrowleft" || k === "a") {
-      adjustSettingsItem(gameState.settingsMenuIdx, -0.1);
-    } else if (k === "arrowright" || k === "d") {
-      adjustSettingsItem(gameState.settingsMenuIdx, 0.1);
-    } else if (k === "enter" || k === " ") {
-      adjustSettingsItem(gameState.settingsMenuIdx, 0);
+      closeActiveOverlay();
+      return;
     }
-    return;
-  }
-  // Cheat Menu navigation & execution
-  if (gameState && gameState.cheatMenuOpen) {
-    if (k === "escape") {
-      gameState.cheatMenuOpen = false;
-    } else if (k === "arrowup" || k === "w") {
-      gameState.cheatMenuIdx = (gameState.cheatMenuIdx - 1 + CHEAT_MENU_COUNT) % CHEAT_MENU_COUNT;
-    } else if (k === "arrowdown" || k === "s") {
-      gameState.cheatMenuIdx = (gameState.cheatMenuIdx + 1) % CHEAT_MENU_COUNT;
-    } else if (k === "arrowleft" || k === "a") {
-      if (gameState.cheatMenuIdx === 7) {
-        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx - 1 + CHEAT_SPAWN_LIST.length) % CHEAT_SPAWN_LIST.length;
-      } else if (gameState.cheatMenuIdx === 8) {
-        gameState.cheatTpIdx = (gameState.cheatTpIdx - 1 + CHEAT_TP_LIST.length) % CHEAT_TP_LIST.length;
-      }
-    } else if (k === "arrowright" || k === "d") {
-      if (gameState.cheatMenuIdx === 7) {
-        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx + 1) % CHEAT_SPAWN_LIST.length;
-      } else if (gameState.cheatMenuIdx === 8) {
-        gameState.cheatTpIdx = (gameState.cheatTpIdx + 1) % CHEAT_TP_LIST.length;
-      }
-    } else if (k === "enter" || k === " ") {
-      triggerCheatItem(gameState.cheatMenuIdx);
-    }
-    return;
+    if (k === "arrowup" || k === "w") { handleMenuNav("up"); return; }
+    if (k === "arrowdown" || k === "s") { handleMenuNav("down"); return; }
+    if (k === "arrowleft" || k === "a") { handleMenuNav("left"); return; }
+    if (k === "arrowright" || k === "d") { handleMenuNav("right"); return; }
+    if (k === "enter" || k === " ") { handleMenuConfirm(); return; }
+    if (gameState.settingsMenuOpen || gameState.cheatMenuOpen) return;
   }
   if (!keys[k] && k === "e") justPressedE = true;
   if (!keys[k] && k === "r") justPressedR = true;
@@ -1429,6 +1491,7 @@ function initGame(assets) {
     bullets: [],
     grenades: [],
     shopOpen: false,
+    shopIdx: 0,
     cheats: { godMode: false, noWanted: false, infAmmo: false },
     cheatMenuOpen: false,
     cheatMenuIdx: 0,
@@ -1593,12 +1656,19 @@ function update(dt) {
     }
   }
 
-  // Input axes (paused while Cheat or Settings Menu is open so arrow/WASD keys only navigate the menu)
-  const menuBlock = gs.cheatMenuOpen || gs.settingsMenuOpen;
-  const up = !menuBlock && (keys["w"] || keys["arrowup"]);
-  const down = !menuBlock && (keys["s"] || keys["arrowdown"]);
-  const left = !menuBlock && (keys["a"] || keys["arrowleft"]);
-  const right = !menuBlock && (keys["d"] || keys["arrowright"]);
+  // Input axes (paused while Cheat, Settings, or Shop Menu is open)
+  const menuBlock = gs.cheatMenuOpen || gs.settingsMenuOpen || gs.shopOpen;
+  if (touchInput.menuNavCooldown > 0) touchInput.menuNavCooldown = Math.max(0, touchInput.menuNavCooldown - dt);
+  if (menuBlock && touchInput.menuNavCooldown <= 0) {
+    if (touchInput.up) { handleMenuNav("up"); touchInput.menuNavCooldown = 0.22; }
+    else if (touchInput.down) { handleMenuNav("down"); touchInput.menuNavCooldown = 0.22; }
+    else if (touchInput.left) { handleMenuNav("left"); touchInput.menuNavCooldown = 0.22; }
+    else if (touchInput.right) { handleMenuNav("right"); touchInput.menuNavCooldown = 0.22; }
+  }
+  const up = !menuBlock && (keys["w"] || keys["arrowup"] || touchInput.up || (player.car && touchInput.gas));
+  const down = !menuBlock && (keys["s"] || keys["arrowdown"] || touchInput.down);
+  const left = !menuBlock && (keys["a"] || keys["arrowleft"] || touchInput.left);
+  const right = !menuBlock && (keys["d"] || keys["arrowright"] || touchInput.right);
   const handbrake = !menuBlock && keys[" "];
 
   // Find nearest drivable car when on foot
@@ -1776,18 +1846,19 @@ function update(dt) {
     }
   }
 
-  // On-foot weapon firing / melee / grenade throw (Space, J, or Left Mouse Click)
+  // On-foot weapon firing / melee / grenade throw (Space, J, Touch ATK, or Left Mouse Click)
   if (!player.car && !gs.shopOpen && !gs.cheatMenuOpen && !gs.settingsMenuOpen && !showFullMap) {
     const curW = WEAPONS[player.weapon] || WEAPONS.fist;
     const mouseTrigger = justMouseDown || (curW.auto && mouseDown);
-    const keyTrigger = justPressedAttack || (curW.auto && (keys["j"] || keys[" "]));
+    const keyTrigger = justPressedAttack || (curW.auto && (keys["j"] || keys[" "] || touchInput.attack));
     if (mouseTrigger) {
       const worldMx = gs.camX + mouseCanvasX;
       const worldMy = gs.camY + mouseCanvasY;
       const aimAng = Math.atan2(worldMy - (player.y - 4), worldMx - player.x);
       performWeaponAttack(aimAng);
     } else if (keyTrigger) {
-      performWeaponAttack(getPlayerFacingAngle(player.dir));
+      const aimAng = touchInput.aimActive ? touchInput.aimAngle : getPlayerFacingAngle(player.dir);
+      performWeaponAttack(aimAng);
     }
   }
   justPressedAttack = false;
@@ -2893,7 +2964,229 @@ function render() {
 
   // 9. HUD
   drawHud(ctx, gs, assets, VIEW_W, VIEW_H);
+  syncTouchUi(gs);
 }
+
+// --- Mobile / Touch Landscape Controller Wiring ---
+const touchDom = {
+  stick: document.getElementById("touch-stick"),
+  knob: document.getElementById("touch-knob"),
+  atk: document.getElementById("btn-atk"),
+  car: document.getElementById("btn-car"),
+  wpn: document.getElementById("btn-wpn"),
+  use: document.getElementById("btn-use"),
+  map: document.getElementById("btn-map"),
+  set: document.getElementById("btn-set"),
+  cheat: document.getElementById("btn-cheat"),
+  forcePlay: document.getElementById("btn-force-play"),
+};
+let lastTouchUiSig = "";
+
+function syncTouchUi(gs) {
+  if (!isTouchDevice || !gs || !touchDom.atk) return;
+  const inMenu = !!(gs.settingsMenuOpen || gs.cheatMenuOpen || gs.shopOpen);
+  const inOverlay = inMenu || showFullMap;
+  const inCar = !!gs.player.car;
+  const hasPrompt = !!(gs.servicePrompt && !inOverlay);
+  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}`;
+  if (sig === lastTouchUiSig) return;
+  lastTouchUiSig = sig;
+
+  if (inMenu) {
+    touchDom.atk.textContent = "OK";
+    touchDom.atk.classList.remove("gas-mode");
+  } else if (inCar) {
+    touchDom.atk.textContent = "GAS";
+    touchDom.atk.classList.add("gas-mode");
+  } else {
+    touchDom.atk.textContent = "ATK";
+    touchDom.atk.classList.remove("gas-mode");
+  }
+
+  touchDom.car.textContent = inOverlay ? "BACK" : "CAR";
+  touchDom.wpn.textContent = inCar ? "HORN" : "WPN";
+  touchDom.use.classList.toggle("highlight", hasPrompt);
+  touchDom.map.classList.toggle("active", !!showFullMap);
+  touchDom.set.classList.toggle("active", !!gs.settingsMenuOpen);
+  touchDom.cheat.classList.toggle("active", !!gs.cheatMenuOpen);
+}
+
+function setupTouchControls() {
+  if (!isTouchDevice || !touchDom.stick) return;
+
+  if (touchDom.forcePlay) {
+    touchDom.forcePlay.addEventListener("click", () => {
+      sound.unlock();
+      document.body.classList.add("allow-portrait");
+      fitCanvas();
+    });
+  }
+
+  // Left circular virtual joystick (supports multi-touch via pointerId)
+  let stickPtrId = null;
+  let stickOriginX = 0;
+  let stickOriginY = 0;
+  const resetStick = () => {
+    stickPtrId = null;
+    touchInput.up = false;
+    touchInput.down = false;
+    touchInput.left = false;
+    touchInput.right = false;
+    touchInput.aimActive = false;
+    touchInput.menuNavCooldown = 0;
+    if (touchDom.knob) touchDom.knob.style.transform = "translate3d(0px, 0px, 0px)";
+  };
+  const updateStickFromPoint = (clientX, clientY) => {
+    const rect = touchDom.stick.getBoundingClientRect();
+    const maxR = Math.max(28, rect.width * 0.34);
+    const deadzone = maxR * 0.26;
+    let dx = clientX - stickOriginX;
+    let dy = clientY - stickOriginY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    if (touchDom.knob) {
+      touchDom.knob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px)`;
+    }
+    if (dist < deadzone) {
+      touchInput.up = false;
+      touchInput.down = false;
+      touchInput.left = false;
+      touchInput.right = false;
+      touchInput.aimActive = false;
+    } else {
+      const nx = dx / Math.max(1, dist);
+      const ny = dy / Math.max(1, dist);
+      touchInput.left = nx < -0.35;
+      touchInput.right = nx > 0.35;
+      touchInput.up = ny < -0.35;
+      touchInput.down = ny > 0.35;
+      touchInput.aimActive = true;
+      touchInput.aimAngle = Math.atan2(dy, dx);
+    }
+  };
+
+  touchDom.stick.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    if (stickPtrId !== null) return;
+    stickPtrId = e.pointerId;
+    try { touchDom.stick.setPointerCapture(e.pointerId); } catch (_) {}
+    const rect = touchDom.stick.getBoundingClientRect();
+    stickOriginX = rect.left + rect.width * 0.5;
+    stickOriginY = rect.top + rect.height * 0.5;
+    updateStickFromPoint(e.clientX, e.clientY);
+  });
+  touchDom.stick.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== stickPtrId) return;
+    e.preventDefault();
+    updateStickFromPoint(e.clientX, e.clientY);
+  });
+  touchDom.stick.addEventListener("pointerup", (e) => {
+    if (e.pointerId !== stickPtrId) return;
+    e.preventDefault();
+    resetStick();
+  });
+  touchDom.stick.addEventListener("pointercancel", (e) => {
+    if (e.pointerId !== stickPtrId) return;
+    resetStick();
+  });
+
+  // Helper to bind hold/tap touch buttons with multi-touch support
+  const bindTouchBtn = (el, onDown, onUp) => {
+    if (!el) return;
+    let activePtr = null;
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      sound.unlock();
+      if (activePtr !== null) return;
+      activePtr = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.classList.add("pressed");
+      if (onDown) onDown();
+    });
+    const release = (e) => {
+      if (e.pointerId !== activePtr) return;
+      e.preventDefault();
+      activePtr = null;
+      el.classList.remove("pressed");
+      if (onUp) onUp();
+    };
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+  };
+
+  // ATK (on foot) / GAS (in car) / OK (in menu)
+  bindTouchBtn(
+    touchDom.atk,
+    () => {
+      if (!gameState) return;
+      if (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen) {
+        handleMenuConfirm();
+      } else if (gameState.player.car) {
+        touchInput.gas = true;
+      } else {
+        touchInput.attack = true;
+        justPressedAttack = true;
+      }
+    },
+    () => {
+      touchInput.gas = false;
+      touchInput.attack = false;
+    }
+  );
+
+  // CAR (enter/exit) / BACK (close overlay)
+  bindTouchBtn(touchDom.car, () => {
+    if (!gameState) return;
+    if (closeActiveOverlay()) return;
+    justPressedE = true;
+  });
+
+  // WPN (cycle weapon on foot) / HORN (in car)
+  bindTouchBtn(touchDom.wpn, () => {
+    if (!gameState) return;
+    if (gameState.player.car) justPressedH = true;
+    else justPressedQ = true;
+  });
+
+  // USE (heal / repair / black market)
+  bindTouchBtn(touchDom.use, () => {
+    if (!gameState) return;
+    justPressedR = true;
+  });
+
+  // Top pills: MAP / SET / CHEAT
+  bindTouchBtn(touchDom.map, () => {
+    if (!gameState || gameState.busted || gameState.wasted) return;
+    if (gameState.shopOpen) gameState.shopOpen = false;
+    gameState.settingsMenuOpen = false;
+    gameState.cheatMenuOpen = false;
+    showFullMap = !showFullMap;
+  });
+  bindTouchBtn(touchDom.set, () => {
+    if (!gameState || gameState.busted || gameState.wasted) return;
+    gameState.settingsMenuOpen = !gameState.settingsMenuOpen;
+    if (gameState.settingsMenuOpen) {
+      gameState.cheatMenuOpen = false;
+      gameState.shopOpen = false;
+      showFullMap = false;
+    }
+  });
+  bindTouchBtn(touchDom.cheat, () => {
+    if (!gameState || gameState.busted || gameState.wasted) return;
+    gameState.cheatMenuOpen = !gameState.cheatMenuOpen;
+    if (gameState.cheatMenuOpen) {
+      gameState.settingsMenuOpen = false;
+      gameState.shopOpen = false;
+      showFullMap = false;
+    }
+  });
+}
+
+setupTouchControls();
 
 ctx.fillStyle = PAL.ink;
 ctx.fillRect(0, 0, VIEW_W, VIEW_H);

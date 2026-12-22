@@ -73,6 +73,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     patrolCops,
     dealer,
     shopOpen,
+    shopIdx = 0,
     cheats,
     cheatMenuOpen,
     cheatMenuIdx,
@@ -542,18 +543,23 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
 
     BLACK_MARKET_ITEMS.forEach((item, idx) => {
       const ry = sy + 21 + idx * 14;
+      const sel = idx === shopIdx;
+      if (sel) {
+        ctx.fillStyle = "rgba(242, 68, 114, 0.22)";
+        ctx.fillRect(sx + 5, ry - 2, sw - 10, 10);
+      }
       const ownedBat = item.id === "bat" && player.ownedWeapons.bat;
       const canAfford = cash >= item.price && !ownedBat;
-      const rowCol = ownedBat ? PAL.cyan : canAfford ? PAL.cream : PAL.concDk;
+      const rowCol = ownedBat ? PAL.cyan : sel ? PAL.gold : canAfford ? PAL.cream : PAL.concDk;
       const priceStr = ownedBat ? "OWNED" : `$${item.price}`;
       const priceCol = ownedBat ? PAL.cyan : canAfford ? PAL.gold : PAL.magenta;
 
-      drawPixelText(ctx, `[${item.key}] ${item.name}`, sx + 8, ry, rowCol, 1);
-      drawPixelText(ctx, item.desc, sx + 96, ry, PAL.concMd, 1);
+      drawPixelText(ctx, `${sel ? ">" : " "}[${item.key}] ${item.name}`, sx + 6, ry, rowCol, 1);
+      drawPixelText(ctx, item.desc, sx + 98, ry, PAL.concMd, 1);
       drawPixelText(ctx, priceStr, sx + sw - measurePixelText(priceStr, 1) - 8, ry, priceCol, 1);
     });
 
-    const footer = "[1-5] BUY ITEM   [R/ESC] CLOSE";
+    const footer = "[1-5/OK] BUY   [R/ESC] CLOSE";
     drawPixelText(ctx, footer, Math.round((viewW - measurePixelText(footer, 1)) * 0.5), sy + sh - 11, PAL.concMd, 1);
   }
 
