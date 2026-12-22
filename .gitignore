@@ -1,0 +1,14 @@
+# Local agent skills & development files (not needed for deployment)
+.agents/
+art-src/
+docs/
+PLAN.md
+skills-lock.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

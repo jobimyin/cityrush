@@ -1,0 +1,200 @@
+{
+  "car_sedan_teal": {
+    "name": "car_sedan_teal",
+    "file": "assets/stacks/car_sedan_teal.png",
+    "slices": 12,
+    "sliceW": 14,
+    "sliceH": 26,
+    "stripW": 168,
+    "stripH": 26
+  },
+  "car_sedan_orange": {
+    "name": "car_sedan_orange",
+    "file": "assets/stacks/car_sedan_orange.png",
+    "slices": 12,
+    "sliceW": 14,
+    "sliceH": 26,
+    "stripW": 168,
+    "stripH": 26
+  },
+  "car_sedan_cream": {
+    "name": "car_sedan_cream",
+    "file": "assets/stacks/car_sedan_cream.png",
+    "slices": 12,
+    "sliceW": 14,
+    "sliceH": 26,
+    "stripW": 168,
+    "stripH": 26
+  },
+  "car_sports": {
+    "name": "car_sports",
+    "file": "assets/stacks/car_sports.png",
+    "slices": 10,
+    "sliceW": 14,
+    "sliceH": 27,
+    "stripW": 140,
+    "stripH": 27
+  },
+  "car_police": {
+    "name": "car_police",
+    "file": "assets/stacks/car_police.png",
+    "slices": 13,
+    "sliceW": 14,
+    "sliceH": 26,
+    "stripW": 182,
+    "stripH": 26
+  },
+  "car_taxi": {
+    "name": "car_taxi",
+    "file": "assets/stacks/car_taxi.png",
+    "slices": 13,
+    "sliceW": 14,
+    "sliceH": 26,
+    "stripW": 182,
+    "stripH": 26
+  },
+  "car_bus": {
+    "name": "car_bus",
+    "file": "assets/stacks/car_bus.png",
+    "slices": 16,
+    "sliceW": 16,
+    "sliceH": 37,
+    "stripW": 256,
+    "stripH": 37
+  },
+  "car_scooter": {
+    "name": "car_scooter",
+    "file": "assets/stacks/car_scooter.png",
+    "slices": 10,
+    "sliceW": 8,
+    "sliceH": 16,
+    "stripW": 80,
+    "stripH": 16
+  },
+  "bldg_plaza_tower": {
+    "name": "bldg_plaza_tower",
+    "file": "assets/stacks/bldg_plaza_tower.png",
+    "slices": 24,
+    "sliceW": 31,
+    "sliceH": 31,
+    "stripW": 744,
+    "stripH": 31
+  },
+  "bldg_plaza_arcade": {
+    "name": "bldg_plaza_arcade",
+    "file": "assets/stacks/bldg_plaza_arcade.png",
+    "slices": 18,
+    "sliceW": 30,
+    "sliceH": 23,
+    "stripW": 540,
+    "stripH": 23
+  },
+  "bldg_harbor_warehouse": {
+    "name": "bldg_harbor_warehouse",
+    "file": "assets/stacks/bldg_harbor_warehouse.png",
+    "slices": 16,
+    "sliceW": 30,
+    "sliceH": 23,
+    "stripW": 480,
+    "stripH": 23
+  },
+  "bldg_harbor_container": {
+    "name": "bldg_harbor_container",
+    "file": "assets/stacks/bldg_harbor_container.png",
+    "slices": 14,
+    "sliceW": 30,
+    "sliceH": 16,
+    "stripW": 420,
+    "stripH": 16
+  },
+  "bldg_opera_house": {
+    "name": "bldg_opera_house",
+    "file": "assets/stacks/bldg_opera_house.png",
+    "slices": 22,
+    "sliceW": 42,
+    "sliceH": 35,
+    "stripW": 924,
+    "stripH": 35
+  },
+  "bldg_taichung_station": {
+    "name": "bldg_taichung_station",
+    "file": "assets/stacks/bldg_taichung_station.png",
+    "slices": 20,
+    "sliceW": 42,
+    "sliceH": 25,
+    "stripW": 840,
+    "stripH": 25
+  },
+  "bldg_pavilion": {
+    "name": "bldg_pavilion",
+    "file": "assets/stacks/bldg_pavilion.png",
+    "slices": 18,
+    "sliceW": 25,
+    "sliceH": 25,
+    "stripW": 450,
+    "stripH": 25
+  },
+  "prop_nightmarket_arch": {
+    "name": "prop_nightmarket_arch",
+    "file": "assets/stacks/prop_nightmarket_arch.png",
+    "slices": 22,
+    "sliceW": 30,
+    "sliceH": 7,
+    "stripW": 660,
+    "stripH": 7
+  },
+  "prop_lamp": {
+    "name": "prop_lamp",
+    "file": "assets/stacks/prop_lamp.png",
+    "slices": 20,
+    "sliceW": 7,
+    "sliceH": 7,
+    "stripW": 140,
+    "stripH": 7
+  },
+  "prop_palm": {
+    "name": "prop_palm",
+    "file": "assets/stacks/prop_palm.png",
+    "slices": 22,
+    "sliceW": 16,
+    "sliceH": 16,
+    "stripW": 352,
+    "stripH": 16
+  },
+  "prop_hydrant": {
+    "name": "prop_hydrant",
+    "file": "assets/stacks/prop_hydrant.png",
+    "slices": 9,
+    "sliceW": 7,
+    "sliceH": 7,
+    "stripW": 63,
+    "stripH": 7
+  },
+  "prop_trashcan": {
+    "name": "prop_trashcan",
+    "file": "assets/stacks/prop_trashcan.png",
+    "slices": 9,
+    "sliceW": 7,
+    "sliceH": 7,
+    "stripW": 63,
+    "stripH": 7
+  },
+  "prop_neonsign": {
+    "name": "prop_neonsign",
+    "file": "assets/stacks/prop_neonsign.png",
+    "slices": 18,
+    "sliceW": 12,
+    "sliceH": 5,
+    "stripW": 216,
+    "stripH": 5
+  },
+  "prop_superyacht": {
+    "name": "prop_superyacht",
+    "file": "assets/stacks/prop_superyacht.png",
+    "slices": 22,
+    "sliceW": 22,
+    "sliceH": 46,
+    "stripW": 484,
+    "stripH": 46
+  }
+}

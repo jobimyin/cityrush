@@ -1,0 +1,33 @@
+// Redtide-28 fixed master palette
+export const PAL = {
+  ink:        "#0d0b1a",
+  shadow:     "#1c1830",
+  asphaltDk:  "#2e2948",
+  asphaltMd:  "#464166",
+  concDk:     "#6b678c",
+  concMd:     "#9b98b8",
+  concLt:     "#d8d5e8",
+  rustDk:     "#4d2536",
+  brickMd:    "#823846",
+  terra:      "#b85648",
+  orange:     "#e38854",
+  gold:       "#ffd478",
+  harborDk:   "#163647",
+  tealDk:     "#1f596b",
+  teal:       "#2c8a8c",
+  cyan:       "#48c4b8",
+  cyanGl:     "#a8f2e8",
+  crimDk:     "#6e1837",
+  crimMd:     "#bd244a",
+  magenta:    "#f24472",
+  pinkSp:     "#ff9eb5",
+  bark:       "#5c4738",
+  wood:       "#947254",
+  sand:       "#d9a87e",
+  cream:      "#f5e2c4",
+  glassDk:    "#263c73",
+  policeBl:   "#3b69b8",
+  skyRef:     "#6da6f2",
+};
+
+export const INK_RGBA = [13, 11, 26, 255];

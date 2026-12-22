@@ -1,0 +1,2926 @@
+// City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
+import { loadAllAssets } from "./assets.js?v=20261223";
+import { SoundEngine } from "./audio.js?v=20261228";
+import { World, WORLD_W, WORLD_H } from "./world.js?v=20261223";
+import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261223";
+import {
+  WEAPONS,
+  WEAPON_ORDER,
+  BLACK_MARKET_ITEMS,
+  createCar,
+  pickDistrictCarType,
+  spawnInitialTraffic,
+  spawnPatrolVehicle,
+  spawnPatrolVehicles,
+  pickNextTrafficTarget,
+  updateNpcCar,
+  updatePoliceCar,
+  spawnPedestrians,
+  updatePedestrians,
+  spawnPatrolCops,
+  updatePatrolCops,
+  spawnBlackMarketDealer,
+  updateBlackMarketDealer,
+  drawHeldWeapon,
+  drawCharacter,
+  drawScooterRider,
+  drawCarLights,
+  drawTrafficLightPole,
+  drawTrafficLightGlow,
+} from "./entities.js?v=20261230";
+import { drawHud } from "./hud.js?v=20261228";
+import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
+import { PAL } from "./palette.js";
+
+const VIEW_W = 320;
+const VIEW_H = 180;
+const COP_SIGHT_RANGE = 115;
+const RED_ZONE_ESCAPE_SEC = 6.0;
+const MIN_DRIVABLE_CIV_CARS = 18;
+const TRAFFIC_DESPAWN_DIST = 480;
+const RED_LIGHT_FINE = 200;
+const WRECK_EXPLODE_SEC = 5.0;
+const EXPLOSION_RADIUS = 58;
+const PATROL_CAR_COUNT = 1;
+const PATROL_SCOOTER_COUNT = 1;
+const PATROL_COP_COUNT = 2;
+const PATROL_DESPAWN_DIST = 820;
+const PATROL_CRIME_SIGHT = 110;
+const CONTRABAND_ALERT_RADIUS = 68;
+
+const CHEAT_SPAWN_LIST = [
+  { type: "car_sports", label: "SPORTS" },
+  { type: "car_police", label: "POLICE" },
+  { type: "car_bus", label: "BRT BUS" },
+  { type: "car_police_scooter", label: "COP MOTO" },
+];
+const CHEAT_TP_LIST = ["MISSION", "BLACK MKT", "HOSPITAL", "REPAIR"];
+const CHEAT_MENU_COUNT = 11;
+const SETTINGS_MENU_COUNT = 5;
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d", { alpha: false });
+ctx.imageSmoothingEnabled = false;
+
+// Integer-scale canvas to fit viewport crisply
+function fitCanvas() {
+  const maxW = window.innerWidth - 24;
+  const maxH = window.innerHeight - 48;
+  const scale = Math.max(1, Math.floor(Math.min(maxW / VIEW_W, maxH / VIEW_H)));
+  canvas.style.width = `${VIEW_W * scale}px`;
+  canvas.style.height = `${VIEW_H * scale}px`;
+}
+window.addEventListener("resize", fitCanvas);
+fitCanvas();
+
+// Input state
+const keys = {};
+let justPressedE = false;
+let justPressedR = false;
+let justPressedQ = false;
+let justPressedH = false;
+let justPressedAttack = false;
+let justPressedDigit = null;
+let mouseDown = false;
+let justMouseDown = false;
+let mouseCanvasX = VIEW_W * 0.5;
+let mouseCanvasY = VIEW_H * 0.5;
+let showFps = false;
+let showFullMap = false;
+
+const sound = new SoundEngine();
+
+function updateMouseCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    mouseCanvasX = ((e.clientX - rect.left) / rect.width) * VIEW_W;
+    mouseCanvasY = ((e.clientY - rect.top) / rect.height) * VIEW_H;
+  }
+}
+
+canvas.addEventListener("mousemove", updateMouseCanvasPos);
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  sound.unlock();
+  updateMouseCanvasPos(e);
+  mouseDown = true;
+  justMouseDown = true;
+});
+window.addEventListener("mouseup", (e) => {
+  if (e.button === 0) mouseDown = false;
+});
+
+window.addEventListener("keydown", (e) => {
+  sound.unlock();
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab", "f1", "f2", "`", "~"].includes(k)) {
+    e.preventDefault();
+  }
+  // Toggle Settings Menu with O or F1
+  if (k === "o" || k === "f1") {
+    if (gameState && !gameState.busted && !gameState.wasted) {
+      gameState.settingsMenuOpen = !gameState.settingsMenuOpen;
+      if (gameState.settingsMenuOpen) {
+        gameState.cheatMenuOpen = false;
+        gameState.shopOpen = false;
+        showFullMap = false;
+      }
+    }
+    return;
+  }
+  // Toggle Cheat Menu with F2 or ~/`
+  if (k === "f2" || k === "`" || k === "~") {
+    if (gameState && !gameState.busted && !gameState.wasted) {
+      gameState.cheatMenuOpen = !gameState.cheatMenuOpen;
+      if (gameState.cheatMenuOpen) {
+        gameState.settingsMenuOpen = false;
+        gameState.shopOpen = false;
+        showFullMap = false;
+      }
+    }
+    return;
+  }
+  // Settings Menu navigation & adjustment
+  if (gameState && gameState.settingsMenuOpen) {
+    if (k === "escape") {
+      gameState.settingsMenuOpen = false;
+    } else if (k === "arrowup" || k === "w") {
+      gameState.settingsMenuIdx = (gameState.settingsMenuIdx - 1 + SETTINGS_MENU_COUNT) % SETTINGS_MENU_COUNT;
+    } else if (k === "arrowdown" || k === "s") {
+      gameState.settingsMenuIdx = (gameState.settingsMenuIdx + 1) % SETTINGS_MENU_COUNT;
+    } else if (k === "arrowleft" || k === "a") {
+      adjustSettingsItem(gameState.settingsMenuIdx, -0.1);
+    } else if (k === "arrowright" || k === "d") {
+      adjustSettingsItem(gameState.settingsMenuIdx, 0.1);
+    } else if (k === "enter" || k === " ") {
+      adjustSettingsItem(gameState.settingsMenuIdx, 0);
+    }
+    return;
+  }
+  // Cheat Menu navigation & execution
+  if (gameState && gameState.cheatMenuOpen) {
+    if (k === "escape") {
+      gameState.cheatMenuOpen = false;
+    } else if (k === "arrowup" || k === "w") {
+      gameState.cheatMenuIdx = (gameState.cheatMenuIdx - 1 + CHEAT_MENU_COUNT) % CHEAT_MENU_COUNT;
+    } else if (k === "arrowdown" || k === "s") {
+      gameState.cheatMenuIdx = (gameState.cheatMenuIdx + 1) % CHEAT_MENU_COUNT;
+    } else if (k === "arrowleft" || k === "a") {
+      if (gameState.cheatMenuIdx === 7) {
+        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx - 1 + CHEAT_SPAWN_LIST.length) % CHEAT_SPAWN_LIST.length;
+      } else if (gameState.cheatMenuIdx === 8) {
+        gameState.cheatTpIdx = (gameState.cheatTpIdx - 1 + CHEAT_TP_LIST.length) % CHEAT_TP_LIST.length;
+      }
+    } else if (k === "arrowright" || k === "d") {
+      if (gameState.cheatMenuIdx === 7) {
+        gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx + 1) % CHEAT_SPAWN_LIST.length;
+      } else if (gameState.cheatMenuIdx === 8) {
+        gameState.cheatTpIdx = (gameState.cheatTpIdx + 1) % CHEAT_TP_LIST.length;
+      }
+    } else if (k === "enter" || k === " ") {
+      triggerCheatItem(gameState.cheatMenuIdx);
+    }
+    return;
+  }
+  if (!keys[k] && k === "e") justPressedE = true;
+  if (!keys[k] && k === "r") justPressedR = true;
+  if (!keys[k] && k === "q") justPressedQ = true;
+  if (!keys[k] && k === "h") justPressedH = true;
+  if (!keys[k] && (k === "j" || k === " ")) justPressedAttack = true;
+  if (!keys[k] && ["1", "2", "3", "4", "5"].includes(k)) justPressedDigit = k;
+  if (!keys[k] && k === "escape") {
+    if (gameState && gameState.shopOpen) gameState.shopOpen = false;
+    else showFullMap = false;
+  }
+  if (!keys[k] && k === "tab") {
+    if (gameState && gameState.shopOpen) gameState.shopOpen = false;
+    else showFullMap = !showFullMap;
+  }
+  if (!keys[k] && k === "m") {
+    const muted = sound.toggleMute();
+    if (gameState) showToast(muted ? "AUDIO MUTED" : "AUDIO ON", PAL.cyan);
+  }
+  if (!keys[k] && k === "f") showFps = !showFps;
+  keys[k] = true;
+});
+
+window.addEventListener("keyup", (e) => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+let gameState = null;
+
+function showToast(text, color = PAL.gold, duration = 2.4) {
+  if (!gameState) return;
+  gameState.toast = { text, color, timer: duration };
+}
+
+function pickDropoff(world, current) {
+  const candidates = world.dropoffSpots.filter((s) => {
+    if (!current) return true;
+    return Math.hypot(s.x - current.x, s.y - current.y) > 220;
+  });
+  return candidates[Math.floor(Math.random() * candidates.length)] || world.dropoffSpots[0];
+}
+
+function setRedZone(x, y, level) {
+  gameState.wantedZone = {
+    x,
+    y,
+    radius: 110 + level * 25, // 1*: 135px, 2*: 160px, 3*: 185px
+  };
+}
+
+function adjustSettingsItem(idx, delta) {
+  if (idx === 0) {
+    const step = delta === 0 ? 0.1 : delta;
+    const v = sound.setMasterVolume(sound.masterVol + step);
+    sound.playTone(540, 620, 0.05, "triangle", 0.05, "sfx");
+    showToast(`MASTER VOL ${Math.round(v * 100)}%`, PAL.cyan, 1.2);
+  } else if (idx === 1) {
+    const step = delta === 0 ? 0.1 : delta;
+    const v = sound.setSfxVolume(sound.sfxVol + step);
+    sound.playTone(620, 740, 0.05, "square", 0.05, "sfx");
+    showToast(`SFX VOL ${Math.round(v * 100)}%`, PAL.cyan, 1.2);
+  } else if (idx === 2) {
+    const step = delta === 0 ? 0.1 : delta;
+    const v = sound.setAmbienceVolume(sound.ambienceVol + step);
+    sound.playCrosswalkBeep(1.0);
+    showToast(`AMBIENCE VOL ${Math.round(v * 100)}%`, PAL.cyan, 1.2);
+  } else if (idx === 3) {
+    const muted = sound.toggleMute();
+    showToast(muted ? "AUDIO MUTED" : "AUDIO ON", PAL.cyan, 1.4);
+  } else if (idx === 4) {
+    showFps = !showFps;
+    showToast(`SHOW FPS ${showFps ? "ON" : "OFF"}`, PAL.cyan, 1.2);
+  }
+}
+
+function clearWantedLevel() {
+  const gs = gameState;
+  if (!gs) return;
+  gs.wantedLevel = 0;
+  gs.wantedZone = null;
+  gs.wantedEscapeTimer = 0;
+  gs.wantedDecay = 0;
+  gs.inRedZone = false;
+  gs.spottedByCop = false;
+  gs.arrestProgress = 0;
+  for (const c of gs.cars) {
+    if (c.role === "police" && c.isPatrol) {
+      c.patrolState = "patrol";
+      c.alertTimer = 0;
+    }
+  }
+  for (const cop of gs.patrolCops) {
+    if (cop.state === "chase") {
+      cop.state = "patrol";
+      cop.alertTimer = 0;
+    }
+  }
+}
+
+function triggerCheatItem(idx) {
+  const gs = gameState;
+  if (!gs) return;
+  const { player, world, cars } = gs;
+
+  if (idx === 0) {
+    gs.cheats.godMode = !gs.cheats.godMode;
+    showToast(`GOD MODE ${gs.cheats.godMode ? "ON" : "OFF"}`, gs.cheats.godMode ? PAL.cyan : PAL.concMd, 1.8);
+  } else if (idx === 1) {
+    gs.cheats.noWanted = !gs.cheats.noWanted;
+    if (gs.cheats.noWanted) clearWantedLevel();
+    showToast(`NO WANTED ${gs.cheats.noWanted ? "ON" : "OFF"}`, gs.cheats.noWanted ? PAL.cyan : PAL.concMd, 1.8);
+  } else if (idx === 2) {
+    gs.cheats.infAmmo = !gs.cheats.infAmmo;
+    showToast(`INF AMMO ${gs.cheats.infAmmo ? "ON" : "OFF"}`, gs.cheats.infAmmo ? PAL.cyan : PAL.concMd, 1.8);
+  } else if (idx === 3) {
+    clearWantedLevel();
+    sound.playHeal();
+    showToast("CHEAT: WANTED CLEARED!", PAL.cyan, 2.0);
+  } else if (idx === 4) {
+    player.hp = player.maxHp;
+    player.hurtTimer = 0;
+    const car = player.car || gs.nearCar;
+    if (car) {
+      car.hp = car.maxHp;
+      car.wrecked = false;
+      car.exploded = false;
+      car.explodeTimer = 0;
+      car.wreckTimer = 0;
+    }
+    sound.playRepair();
+    showToast("CHEAT: FULL HP + REPAIRED!", PAL.gold, 2.0);
+  } else if (idx === 5) {
+    gs.cash += 10000;
+    sound.playCash();
+    showToast("CHEAT: +$10000 CASH!", PAL.gold, 2.0);
+  } else if (idx === 6) {
+    player.ownedWeapons.bat = true;
+    player.ownedWeapons.pistol = true;
+    player.ownedWeapons.smg = true;
+    player.ownedWeapons.grenade = true;
+    player.ammo.pistol = Math.max(player.ammo.pistol, 99);
+    player.ammo.smg = Math.max(player.ammo.smg, 240);
+    player.ammo.grenade = Math.max(player.ammo.grenade, 15);
+    sound.playCash();
+    showToast("CHEAT: ALL WEAPONS + AMMO!", PAL.gold, 2.2);
+  } else if (idx === 7) {
+    const pick = CHEAT_SPAWN_LIST[gs.cheatSpawnIdx] || CHEAT_SPAWN_LIST[0];
+    const offsets = [
+      { x: 28, y: 0 },
+      { x: -28, y: 0 },
+      { x: 0, y: 28 },
+      { x: 0, y: -28 },
+      { x: 36, y: 20 },
+      { x: -36, y: -20 },
+    ];
+    let sx = player.x + 28;
+    let sy = player.y;
+    for (const o of offsets) {
+      if (!world.collidesCircle(player.x + o.x, player.y + o.y, 10)) {
+        sx = player.x + o.x;
+        sy = player.y + o.y;
+        break;
+      }
+    }
+    const spawned = createCar(pick.type, sx, sy, 0, "parked");
+    spawned.hasRider = false;
+    cars.push(spawned);
+    sound.playDoor();
+    showToast(`CHEAT: SPAWNED ${pick.label}!`, PAL.cyan, 2.0);
+  } else if (idx === 8) {
+    const targetName = CHEAT_TP_LIST[gs.cheatTpIdx] || "MISSION";
+    let tx = player.x;
+    let ty = player.y;
+    if (targetName === "MISSION" && gs.dropoff) {
+      tx = gs.dropoff.x;
+      ty = gs.dropoff.y;
+    } else if (targetName === "BLACK MKT" && gs.dealer) {
+      tx = gs.dealer.x + 14;
+      ty = gs.dealer.y;
+    } else if (targetName === "HOSPITAL" && world.hospital) {
+      tx = world.hospital.serviceX;
+      ty = world.hospital.serviceY;
+    } else if (targetName === "REPAIR" && world.repairShop) {
+      tx = world.repairShop.serviceX;
+      ty = world.repairShop.serviceY;
+    }
+    if (player.car) {
+      player.car.x = tx;
+      player.car.y = ty;
+      player.car.vx = 0;
+      player.car.vy = 0;
+    }
+    player.x = tx;
+    player.y = ty;
+    gs.camX = Math.max(0, Math.min(WORLD_W - VIEW_W, tx - VIEW_W * 0.5));
+    gs.camY = Math.max(0, Math.min(WORLD_H - VIEW_H, ty - VIEW_H * 0.5));
+    gs.cheatMenuOpen = false;
+    sound.playHeal();
+    showToast(`CHEAT: TELEPORTED TO ${targetName}!`, PAL.cyan, 2.0);
+  } else if (idx === 9) {
+    gs.cheats.noWanted = false;
+    gs.wantedLevel = 3;
+    gs.wantedEscapeTimer = 0;
+    setRedZone(player.x, player.y, 3);
+    ensurePoliceCount();
+    sound.playWhistle();
+    showToast("CHEAT: MAX WANTED 3 STARS!", PAL.magenta, 2.2);
+  } else if (idx === 10) {
+    let count = 0;
+    for (const c of cars) {
+      if (c === player.car || c.exploded) continue;
+      if (Math.hypot(c.x - player.x, c.y - player.y) <= 185) {
+        c.hp = 0;
+        c.wrecked = true;
+        detonateCar(c);
+        count++;
+      }
+    }
+    gs.cheatMenuOpen = false;
+    showToast(count > 0 ? `CHEAT: DETONATED ${count} CARS!` : "NO CARS NEARBY!", PAL.orange, 2.0);
+  }
+}
+
+function alertNearbyPatrols(crimeX, crimeY, minWanted = 1, reason = "") {
+  const gs = gameState;
+  if (gs.cheats && gs.cheats.noWanted) return false;
+  let witnessed = false;
+
+  for (const c of gs.cars) {
+    if (c.role === "police" && c.isPatrol && !c.wrecked) {
+      if (Math.hypot(c.x - crimeX, c.y - crimeY) <= PATROL_CRIME_SIGHT) {
+        if (c.patrolState !== "chase") c.alertTimer = 1.6;
+        c.patrolState = "chase";
+        witnessed = true;
+      }
+    }
+  }
+  for (const cop of gs.patrolCops) {
+    if (cop.state !== "down" && Math.hypot(cop.x - crimeX, cop.y - crimeY) <= PATROL_CRIME_SIGHT) {
+      if (cop.state !== "chase") cop.alertTimer = 1.6;
+      cop.state = "chase";
+      witnessed = true;
+    }
+  }
+
+  if (witnessed) {
+    sound.playWhistle();
+    const prev = gs.wantedLevel;
+    gs.wantedLevel = Math.min(3, Math.max(gs.wantedLevel, minWanted));
+    gs.wantedEscapeTimer = 0;
+    setRedZone(gs.player.x, gs.player.y, gs.wantedLevel);
+    if (reason && gs.wantedLevel > prev) {
+      showToast(`PATROL SAW ${reason}! CHASE ON!`, PAL.magenta, 2.5);
+    }
+    ensurePoliceCount();
+  }
+  return witnessed;
+}
+
+function addWanted(amount = 1) {
+  const gs = gameState;
+  if (gs.cheats && gs.cheats.noWanted) return;
+  const prev = gs.wantedLevel;
+  gs.wantedLevel = Math.min(3, gs.wantedLevel + amount);
+  gs.wantedEscapeTimer = 0;
+  setRedZone(gs.player.x, gs.player.y, gs.wantedLevel);
+
+  // Nearby street patrols immediately engage!
+  let patrolEngaged = false;
+  for (const c of gs.cars) {
+    if (c.role === "police" && c.isPatrol && !c.wrecked) {
+      if (Math.hypot(c.x - gs.player.x, c.y - gs.player.y) <= 150) {
+        if (c.patrolState !== "chase") c.alertTimer = 1.5;
+        c.patrolState = "chase";
+        patrolEngaged = true;
+      }
+    }
+  }
+  for (const cop of gs.patrolCops) {
+    if (cop.state !== "down" && Math.hypot(cop.x - gs.player.x, cop.y - gs.player.y) <= 115) {
+      if (cop.state !== "chase") cop.alertTimer = 1.5;
+      cop.state = "chase";
+      patrolEngaged = true;
+    }
+  }
+  if (patrolEngaged) sound.playWhistle();
+
+  if (gs.wantedLevel > prev) {
+    showToast(
+      patrolEngaged
+        ? `WANTED ${gs.wantedLevel} STAR! PATROL RESPONDING!`
+        : `WANTED ${gs.wantedLevel} STAR! COPS FROM HQ!`,
+      PAL.magenta,
+      2.5
+    );
+  }
+  ensurePoliceCount();
+}
+
+function ensurePoliceCount() {
+  const gs = gameState;
+  const desired = gs.wantedLevel; // 1 star = 1 cop, 2 = 2 cops, 3 = 3 cops
+  if (desired <= 0) return;
+  const activeCops = gs.cars.filter(
+    (c) => c.role === "police" && !c.wrecked && (!c.isPatrol || c.patrolState === "chase")
+  );
+  if (activeCops.length >= desired) return;
+
+  const station = gs.world.policeStation;
+  if (!station) return;
+
+  const goSouth = gs.player.y > station.y + 48;
+  const exitAngle = goSouth ? 0 : Math.PI;
+  const exitY = goSouth ? station.southExitY : station.northExitY;
+
+  for (const bay of station.bays) {
+    if (activeCops.length >= desired) break;
+    // Wait if another vehicle is still occupying this dispatch bay
+    if (gs.cars.some((c) => Math.hypot(c.x - bay.x, c.y - bay.y) < 26)) continue;
+    const cop = createCar("car_police", bay.x, bay.y, exitAngle, "police");
+    cop.isPatrol = false;
+    cop.patrolState = "chase";
+    cop.exitWaypoint = { x: station.driveX, y: exitY };
+    gs.cars.push(cop);
+    activeCops.push(cop);
+  }
+}
+
+function maintainTraffic() {
+  const gs = gameState;
+  const { player, world } = gs;
+
+  // Despawn far-away idle NPC/parked cars & off-duty far patrols (never despawn player's car or actively chasing police)
+  for (let i = gs.cars.length - 1; i >= 0; i--) {
+    const c = gs.cars[i];
+    if (c === player.car) continue;
+    if (c.role === "police" && (!c.isPatrol || c.patrolState === "chase")) continue;
+    const despawnDist = c.isPatrol ? PATROL_DESPAWN_DIST : TRAFFIC_DESPAWN_DIST;
+    if (Math.hypot(c.x - player.x, c.y - player.y) > despawnDist) {
+      gs.cars.splice(i, 1);
+    }
+  }
+
+  // Keep street police patrols (patrol cars & patrol scooters) active independent of Police HQ
+  // Pause patrol respawning while player is actively wanted so escaping isn't blocked by fresh spawns
+  if (gs.wantedLevel === 0) {
+    const patrolCars = gs.cars.filter((c) => c.role === "police" && c.isPatrol && c.type === "car_police" && !c.wrecked).length;
+    if (patrolCars < PATROL_CAR_COUNT) {
+      const pc = spawnPatrolVehicle(world, player.x, player.y, "car_police", gs.cars);
+      if (pc) gs.cars.push(pc);
+    }
+    const patrolScooters = gs.cars.filter((c) => c.role === "police" && c.isPatrol && c.type === "car_police_scooter" && !c.wrecked).length;
+    if (patrolScooters < PATROL_SCOOTER_COUNT) {
+      const ps = spawnPatrolVehicle(world, player.x, player.y, "car_police_scooter", gs.cars);
+      if (ps) gs.cars.push(ps);
+    }
+  }
+
+  // Dispatch any pending police reinforcements from Police HQ once bays clear
+  if (gs.wantedLevel > 0) {
+    ensurePoliceCount();
+  }
+
+  const drivableCiv = gs.cars.filter((c) => !c.wrecked && c.role !== "police").length;
+  if (drivableCiv >= MIN_DRIVABLE_CIV_CARS) return;
+
+  // Spawn a fresh district-appropriate vehicle at an off-screen intersection around the player
+  const candidates = world.roadNodes.filter((n) => {
+    const d = Math.hypot(n.x - player.x, n.y - player.y);
+    return d >= 195 && d <= 380 && n.neighbors.length > 0;
+  });
+  if (candidates.length === 0) return;
+
+  for (let tries = 0; tries < 10; tries++) {
+    const node = candidates[Math.floor(Math.random() * candidates.length)];
+    const edge = node.neighbors[Math.floor(Math.random() * node.neighbors.length)];
+    const pt = world.getLanePoint(node, edge.dir);
+    if (gs.cars.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 34)) continue;
+
+    const dist = world.getDistrict(pt.x, pt.y);
+    const type = pickDistrictCarType(dist.id);
+    const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+    const car = createCar(type, pt.x, pt.y, angles[edge.dir], "npc");
+    car.nodeId = node.id;
+    car.dir = edge.dir;
+    pickNextTrafficTarget(car, world);
+    gs.cars.push(car);
+    break;
+  }
+}
+
+function spawnParticle(x, y, vx, vy, color, life = 0.45, size = 2) {
+  gameState.particles.push({ x, y, vx, vy, color, life, maxLife: life, size });
+}
+
+function addSkid(x, y) {
+  const skids = gameState.skids;
+  skids.push({ x, y, life: 7.0 });
+  if (skids.length > 260) skids.shift();
+}
+
+function damageCar(car, amount) {
+  if (!car || car.wrecked || amount <= 0) return;
+  if (gameState && gameState.cheats && gameState.cheats.godMode && car === gameState.player.car) return;
+  car.hp = Math.max(0, car.hp - amount);
+  if (car.hp <= 0) {
+    car.wrecked = true;
+    car.wreckTimer = 0;
+    car.explodeTimer = WRECK_EXPLODE_SEC;
+    car.exploded = false;
+    sound.playCrash(1.2);
+    gameState.shake = Math.min(5, gameState.shake + 2.5);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.3;
+      const spd = 16 + Math.random() * 35;
+      spawnParticle(car.x, car.y - 4, Math.cos(a) * spd, Math.sin(a) * spd, i % 2 === 0 ? PAL.orange : PAL.asphaltMd, 0.45, 2);
+    }
+    if (car === gameState.player.car) {
+      showToast("CAR ON FIRE! 5S TO EXPLODE! [E] BAIL!", PAL.magenta, 3.5);
+    } else if (car.role === "police" && gameState.wantedLevel > 0) {
+      showToast("COP CAR DISABLED!", PAL.cyan, 1.8);
+      ensurePoliceCount();
+    }
+  }
+}
+
+function detonateCar(car) {
+  const gs = gameState;
+  const { player, cars, peds } = gs;
+  if (car.exploded) return;
+  car.exploded = true;
+  car.explodeTimer = 0;
+  car.wreckTimer = 0;
+
+  const distToPlayer = Math.hypot(car.x - player.x, car.y - player.y);
+  if (distToPlayer < 260) {
+    sound.playExplosion();
+    const shakeAmt = Math.max(2, (1 - distToPlayer / 260) * 7.5);
+    gs.shake = Math.min(8, gs.shake + shakeAmt);
+  }
+
+  gs.explosions.push({
+    x: car.x,
+    y: car.y,
+    radius: EXPLOSION_RADIUS,
+    timer: 0.48,
+    maxTimer: 0.48,
+  });
+
+  // Fiery debris burst
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + Math.random() * 0.25;
+    const spd = 28 + Math.random() * 88;
+    const col = i % 4 === 0 ? PAL.cream : i % 4 === 1 ? PAL.gold : i % 4 === 2 ? PAL.orange : PAL.magenta;
+    spawnParticle(car.x, car.y - 4, Math.cos(a) * spd, Math.sin(a) * spd, col, 0.55 + Math.random() * 0.25, i % 3 === 0 ? 3 : 2);
+  }
+
+  // 1. Blast damage to nearby vehicles (can trigger chain-reaction wrecks!)
+  for (const other of cars) {
+    if (other === car) continue;
+    const dx = other.x - car.x;
+    const dy = other.y - car.y;
+    const dist = Math.hypot(dx, dy);
+    const maxR = EXPLOSION_RADIUS + other.radius;
+    if (dist < maxR) {
+      const falloff = 1 - (dist / maxR) * 0.65;
+      const nx = dist > 0.1 ? dx / dist : 1;
+      const ny = dist > 0.1 ? dy / dist : 0;
+      const impulse = 130 * falloff;
+      other.vx += nx * impulse;
+      other.vy += ny * impulse;
+      if (other.type === "car_scooter" && other.role === "npc" && other.hasRider) {
+        ejectNpcFromScooter(other, nx * 130, ny * 130, 110 * falloff, false);
+      }
+      if (!other.wrecked) {
+        damageCar(other, Math.round(90 * falloff));
+      }
+    }
+  }
+
+  // 2. Blast damage to nearby pedestrians, foot patrol cops & black market dealer
+  const people = [...peds, ...gs.patrolCops];
+  if (gs.dealer) people.push(gs.dealer);
+  for (const p of people) {
+    const dx = p.x - car.x;
+    const dy = p.y - car.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < EXPLOSION_RADIUS) {
+      const falloff = 1 - (dist / EXPLOSION_RADIUS) * 0.6;
+      const nx = dist > 0.1 ? dx / dist : 1;
+      const ny = dist > 0.1 ? dy / dist : 0;
+      const dmg = Math.round(65 * falloff);
+      p.hp = Math.max(0, p.hp - dmg);
+      p.injured = true;
+      p.vx = nx * (95 + 65 * falloff);
+      p.vy = ny * (95 + 65 * falloff);
+      p.airZ = Math.max(p.airZ || 0, 5);
+      p.airVz = Math.max(p.airVz || 0, 55 + 45 * falloff);
+      if (p === gs.dealer) {
+        if (p.hp <= 0) {
+          p.state = "down";
+          p.downTimer = 12.0;
+          gs.shopOpen = false;
+          showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
+        }
+      } else {
+        p.state = p.hp <= 0 ? "down" : (p.sprite === "police" ? "chase" : "flee");
+        if (p.hp <= 0) p.downTimer = 10.0;
+        else if (p.sprite !== "police") p.fleeTimer = 4.0;
+      }
+    }
+  }
+
+  // 3. Blast damage to player (inside exploding car, in another car, or on foot)
+  if (!gs.wasted && !gs.busted && !(gs.cheats && gs.cheats.godMode)) {
+    if (player.car === car) {
+      // Player failed to bail out in time -> blasted out of the car!
+      car.role = "parked";
+      car.hasRider = false;
+      player.car = null;
+      player.x = car.x;
+      player.y = car.y;
+      const a = Math.random() * Math.PI * 2;
+      player.knockVx = Math.cos(a) * 130;
+      player.knockVy = Math.sin(a) * 130;
+      player.airZ = 6;
+      player.airVz = 95;
+      player.ragdollTimer = 0.85;
+      player.hurtTimer = 1.2;
+      const dmg = 80;
+      player.hp = Math.max(0, player.hp - dmg);
+      sound.playHurt();
+      if (player.hp <= 0) {
+        const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+        gs.cash -= fine;
+        gs.wasted = { timer: 2.8, fine };
+        sound.playBusted();
+      } else {
+        showToast(`BLASTED! -${dmg} HP`, PAL.magenta, 2.2);
+      }
+    } else if (distToPlayer < EXPLOSION_RADIUS) {
+      const falloff = 1 - (distToPlayer / EXPLOSION_RADIUS) * 0.65;
+      const dmg = Math.round((player.car ? 28 : 70) * falloff);
+      player.hp = Math.max(0, player.hp - dmg);
+      player.hurtTimer = 1.0;
+      if (!player.car) {
+        const nx = distToPlayer > 0.1 ? (player.x - car.x) / distToPlayer : 1;
+        const ny = distToPlayer > 0.1 ? (player.y - car.y) / distToPlayer : 0;
+        player.knockVx = nx * (100 + 55 * falloff);
+        player.knockVy = ny * (100 + 55 * falloff);
+        player.airZ = 4;
+        player.airVz = 65 * falloff;
+        player.ragdollTimer = 0.6;
+      }
+      sound.playHurt();
+      if (player.hp <= 0) {
+        const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+        gs.cash -= fine;
+        gs.wasted = { timer: 2.8, fine };
+        sound.playBusted();
+      } else {
+        showToast(`EXPLOSION BLAST! -${dmg} HP`, PAL.magenta, 2.0);
+      }
+    }
+  }
+}
+
+function detonateGrenade(g) {
+  const gs = gameState;
+  const { player, cars, peds, patrolCops, dealer } = gs;
+  const radius = 54;
+  const distToPlayer = Math.hypot(g.x - player.x, g.y - player.y);
+
+  sound.playExplosion();
+  if (distToPlayer < 260) {
+    gs.shake = Math.min(8, gs.shake + Math.max(2.5, (1 - distToPlayer / 260) * 6.5));
+  }
+
+  gs.explosions.push({
+    x: g.x,
+    y: g.y,
+    radius,
+    timer: 0.45,
+    maxTimer: 0.45,
+  });
+
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + Math.random() * 0.25;
+    const spd = 24 + Math.random() * 80;
+    const col = i % 4 === 0 ? PAL.cream : i % 4 === 1 ? PAL.gold : i % 4 === 2 ? PAL.orange : PAL.magenta;
+    spawnParticle(g.x, g.y - 4, Math.cos(a) * spd, Math.sin(a) * spd, col, 0.5 + Math.random() * 0.22, i % 3 === 0 ? 3 : 2);
+  }
+
+  let hitCop = false;
+  let hitCiv = false;
+
+  // Blast vehicles
+  for (const c of cars) {
+    const dx = c.x - g.x;
+    const dy = c.y - g.y;
+    const dist = Math.hypot(dx, dy);
+    const maxR = radius + c.radius;
+    if (dist < maxR) {
+      const falloff = 1 - (dist / maxR) * 0.65;
+      const nx = dist > 0.1 ? dx / dist : 1;
+      const ny = dist > 0.1 ? dy / dist : 0;
+      c.vx += nx * 125 * falloff;
+      c.vy += ny * 125 * falloff;
+      if (c.role === "police") hitCop = true;
+      if (!c.wrecked) damageCar(c, Math.round(95 * falloff));
+    }
+  }
+
+  // Blast people (peds, foot cops, dealer)
+  const people = [...peds, ...patrolCops];
+  if (dealer) people.push(dealer);
+  for (const p of people) {
+    if (p.downTimer > 0) continue;
+    const dx = p.x - g.x;
+    const dy = p.y - g.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < radius) {
+      const falloff = 1 - (dist / radius) * 0.6;
+      const nx = dist > 0.1 ? dx / dist : 1;
+      const ny = dist > 0.1 ? dy / dist : 0;
+      const dmg = Math.round(75 * falloff);
+      p.hp = Math.max(0, p.hp - dmg);
+      p.injured = true;
+      p.vx = nx * (90 + 65 * falloff);
+      p.vy = ny * (90 + 65 * falloff);
+      p.airZ = Math.max(p.airZ || 0, 5);
+      p.airVz = Math.max(p.airVz || 0, 55 + 40 * falloff);
+      if (p === dealer) {
+        hitCiv = true;
+        if (p.hp <= 0) {
+          p.state = "down";
+          p.downTimer = 12.0;
+          gs.shopOpen = false;
+          showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
+        }
+      } else if (p.sprite === "police") {
+        hitCop = true;
+        p.state = p.hp <= 0 ? "down" : "chase";
+        if (p.hp <= 0) p.downTimer = 10.0;
+      } else {
+        hitCiv = true;
+        p.state = p.hp <= 0 ? "down" : "flee";
+        if (p.hp <= 0) p.downTimer = 10.0;
+        else p.fleeTimer = 4.0;
+      }
+    }
+  }
+
+  // Blast player if too close
+  if (!gs.wasted && !gs.busted && !(gs.cheats && gs.cheats.godMode) && distToPlayer < radius) {
+    const falloff = 1 - (distToPlayer / radius) * 0.65;
+    const dmg = Math.round((player.car ? 24 : 62) * falloff);
+    player.hp = Math.max(0, player.hp - dmg);
+    player.hurtTimer = 1.0;
+    if (!player.car) {
+      const nx = distToPlayer > 0.1 ? (player.x - g.x) / distToPlayer : 1;
+      const ny = distToPlayer > 0.1 ? (player.y - g.y) / distToPlayer : 0;
+      player.knockVx = nx * (90 + 50 * falloff);
+      player.knockVy = ny * (90 + 50 * falloff);
+      player.airZ = 4;
+      player.airVz = 55 * falloff;
+      player.ragdollTimer = 0.5;
+    }
+    sound.playHurt();
+    if (player.hp <= 0) {
+      const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+      gs.cash -= fine;
+      gs.wasted = { timer: 2.8, fine };
+      sound.playBusted();
+    } else {
+      showToast(`GRENADE BLAST! -${dmg} HP`, PAL.magenta, 1.8);
+    }
+  }
+
+  if (hitCop) addWanted(2);
+  else if (hitCiv) addWanted(1);
+  else alertNearbyPatrols(g.x, g.y, 1, "EXPLOSION");
+}
+
+function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer) {
+  const gs = gameState;
+  const wasAlive = p.hp > 0;
+  p.hp = Math.max(0, p.hp - dmg);
+  p.injured = true;
+  p.vx = kx;
+  p.vy = ky;
+  for (let k = 0; k < 5; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 16 + Math.random() * 34;
+    spawnParticle(p.x, p.y - 5, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.32, 2);
+  }
+  if (isDealer) {
+    if (p.hp <= 0 && wasAlive) {
+      p.state = "down";
+      p.downTimer = 12.0;
+      gs.shopOpen = false;
+      showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
+    }
+    alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
+  } else if (isCop) {
+    if (p.hp <= 0) {
+      p.state = "down";
+      p.downTimer = 10.0;
+    } else {
+      p.state = "chase";
+      p.alertTimer = 1.6;
+    }
+    addWanted(wasAlive && p.hp <= 0 ? 2 : 1);
+    sound.playHurt();
+  } else {
+    if (p.hp <= 0) {
+      p.state = "down";
+      p.downTimer = 10.0;
+    } else {
+      p.state = "flee";
+      p.fleeTimer = 4.0;
+    }
+    if (wasAlive && p.hp <= 0) addWanted(1);
+    else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
+  }
+}
+
+function getPlayerFacingAngle(dir) {
+  // 0=down(+y), 1=up(-y), 2=left(-x), 3=right(+x)
+  if (dir === 0) return Math.PI * 0.5;
+  if (dir === 1) return -Math.PI * 0.5;
+  if (dir === 2) return Math.PI;
+  return 0;
+}
+
+function setPlayerDirFromAngle(player, ang) {
+  const cx = Math.cos(ang);
+  const sy = Math.sin(ang);
+  if (Math.abs(cx) > Math.abs(sy)) {
+    player.dir = cx < 0 ? 2 : 3;
+  } else {
+    player.dir = sy < 0 ? 1 : 0;
+  }
+}
+
+function performWeaponAttack(aimAngle) {
+  const gs = gameState;
+  const { player, peds, patrolCops, dealer, cars } = gs;
+  if (player.car || player.airZ > 0 || player.ragdollTimer > 0) return;
+  if (player.attackCooldown > 0) return;
+
+  const w = WEAPONS[player.weapon] || WEAPONS.fist;
+  setPlayerDirFromAngle(player, aimAngle);
+
+  if (w.kind === "melee") {
+    player.attackCooldown = w.cooldown;
+    player.swingTimer = 0.18;
+    player.swingAngle = aimAngle;
+    player.swingWeapon = w.id;
+    if (w.id === "bat") sound.playBatSwing();
+    else sound.playPunch();
+
+    const fx = Math.cos(aimAngle);
+    const fy = Math.sin(aimAngle);
+    let hitAny = false;
+    const knock = w.id === "bat" ? 95 : 55;
+
+    for (const p of peds) {
+      if (p.downTimer > 0) continue;
+      const dx = p.x - player.x;
+      const dy = p.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
+        hitPersonWithWeapon(p, w.pedDmg, fx * knock, fy * knock, false, false);
+        hitAny = true;
+      }
+    }
+    for (const cop of patrolCops) {
+      if (cop.downTimer > 0) continue;
+      const dx = cop.x - player.x;
+      const dy = cop.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
+        hitPersonWithWeapon(cop, w.pedDmg, fx * knock, fy * knock, true, false);
+        hitAny = true;
+      }
+    }
+    if (dealer && dealer.downTimer <= 0) {
+      const dx = dealer.x - player.x;
+      const dy = dealer.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
+        hitPersonWithWeapon(dealer, w.pedDmg, fx * knock, fy * knock, false, true);
+        hitAny = true;
+      }
+    }
+    for (const c of cars) {
+      if (c.wrecked) continue;
+      const dx = c.x - player.x;
+      const dy = c.y - player.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= w.range + c.radius && (dx * fx + dy * fy) / Math.max(1, d) > 0.25) {
+        damageCar(c, w.carDmg);
+        spawnParticle(player.x + fx * 12, player.y + fy * 12 - 4, fx * 25, fy * 25, PAL.gold, 0.22, 2);
+        if (c.role === "police") addWanted(1);
+        else alertNearbyPatrols(c.x, c.y, 1, "VANDALISM");
+        hitAny = true;
+      }
+    }
+    if (hitAny) {
+      sound.playCrash(w.id === "bat" ? 0.65 : 0.35);
+      gs.shake = Math.min(3.5, gs.shake + (w.id === "bat" ? 1.8 : 0.8));
+    }
+    return;
+  }
+
+  if (w.kind === "gun") {
+    const infAmmo = gs.cheats && gs.cheats.infAmmo;
+    if (!infAmmo && (player.ammo[w.id] || 0) <= 0) {
+      player.attackCooldown = 0.25;
+      sound.playEmptyClick();
+      showToast(`OUT OF ${w.name} AMMO!`, PAL.magenta, 1.6);
+      return;
+    }
+    if (!infAmmo) player.ammo[w.id] -= 1;
+    player.attackCooldown = w.cooldown;
+    sound.playGunshot(w.id === "smg");
+    gs.shake = Math.min(3.0, gs.shake + (w.id === "smg" ? 0.7 : 1.3));
+
+    const ang = aimAngle + (Math.random() - 0.5) * w.spread;
+    const fx = Math.cos(ang);
+    const fy = Math.sin(ang);
+    const sx = player.x + fx * 7;
+    const sy = player.y - 4 + fy * 7;
+    gs.bullets.push({
+      x: sx,
+      y: sy,
+      prevX: sx,
+      prevY: sy,
+      vx: fx * w.speed,
+      vy: fy * w.speed,
+      dmgPed: w.pedDmg,
+      dmgCar: w.carDmg,
+      life: w.range / w.speed,
+    });
+    spawnParticle(sx, sy, fx * 28, fy * 28, PAL.gold, 0.08, 3);
+    alertNearbyPatrols(player.x, player.y, 1, "GUNFIRE");
+    return;
+  }
+
+  if (w.kind === "thrown") {
+    const infAmmo = gs.cheats && gs.cheats.infAmmo;
+    if (!infAmmo && (player.ammo.grenade || 0) <= 0) {
+      player.attackCooldown = 0.3;
+      sound.playEmptyClick();
+      showToast("NO GRENADES LEFT!", PAL.magenta, 1.6);
+      return;
+    }
+    if (!infAmmo) player.ammo.grenade -= 1;
+    player.attackCooldown = w.cooldown;
+    sound.playThrow();
+    const fx = Math.cos(aimAngle);
+    const fy = Math.sin(aimAngle);
+    gs.grenades.push({
+      x: player.x + fx * 6,
+      y: player.y + fy * 6,
+      vx: fx * 115,
+      vy: fy * 115,
+      airZ: 7,
+      airVz: 78,
+      fuse: 1.7,
+    });
+    alertNearbyPatrols(player.x, player.y, 1, "EXPLOSIVE");
+  }
+}
+
+function buyBlackMarketItem(itemKey) {
+  const gs = gameState;
+  const { player } = gs;
+  const item = BLACK_MARKET_ITEMS.find((it) => it.key === itemKey || it.id === itemKey);
+  if (!item) return;
+
+  if (item.id === "bat" && player.ownedWeapons.bat) {
+    sound.playEmptyClick();
+    showToast("ALREADY OWN BASEBALL BAT!", PAL.gold, 1.6);
+    return;
+  }
+  if (gs.cash < item.price) {
+    sound.playEmptyClick();
+    showToast(`NEED $${item.price}! TOO EXPENSIVE!`, PAL.magenta, 1.8);
+    return;
+  }
+
+  gs.cash -= item.price;
+  sound.playCash();
+
+  if (item.id === "bat") {
+    player.ownedWeapons.bat = true;
+    player.weapon = "bat";
+  } else if (item.id === "pistol") {
+    player.ownedWeapons.pistol = true;
+    player.ammo.pistol += 24;
+    player.weapon = "pistol";
+  } else if (item.id === "smg") {
+    player.ownedWeapons.smg = true;
+    player.ammo.smg += 60;
+    player.weapon = "smg";
+  } else if (item.id === "ammo") {
+    player.ammo.pistol += 24;
+    player.ammo.smg += 60;
+  } else if (item.id === "grenade") {
+    player.ownedWeapons.grenade = true;
+    player.ammo.grenade += 3;
+    player.weapon = "grenade";
+  }
+  showToast(`BOUGHT ${item.name}! -$${item.price}`, PAL.gold, 2.2);
+}
+
+function handleDriftEffects(car, fwd, right) {
+  const rx1 = car.x - fwd.x * 8 + right.x * 5;
+  const ry1 = car.y - fwd.y * 8 + right.y * 5;
+  const rx2 = car.x - fwd.x * 8 - right.x * 5;
+  const ry2 = car.y - fwd.y * 8 - right.y * 5;
+  addSkid(rx1, ry1);
+  addSkid(rx2, ry2);
+  if (Math.random() < 0.45) {
+    spawnParticle(rx1, ry1, (Math.random() - 0.5) * 14, -8 - Math.random() * 10, PAL.concMd, 0.35, 2);
+    spawnParticle(rx2, ry2, (Math.random() - 0.5) * 14, -8 - Math.random() * 10, PAL.concLt, 0.35, 2);
+  }
+  if (car === gameState.player.car && Math.random() < 0.25) {
+    sound.playDriftTick();
+  }
+}
+
+function ejectPlayerFromScooter(scooter, launchVx, launchVy, impactSpd) {
+  const gs = gameState;
+  const { player } = gs;
+  if (player.car !== scooter) return;
+  if (gs.cheats && gs.cheats.godMode) return;
+
+  scooter.role = "parked";
+  scooter.hasRider = false;
+  player.car = null;
+  player.x = scooter.x;
+  player.y = scooter.y;
+
+  const spd = Math.hypot(launchVx, launchVy);
+  const scale = spd > 1 ? Math.min(185, Math.max(95, impactSpd * 1.45)) / spd : 0;
+  const fwd = forwardVec(scooter.angle);
+  player.knockVx = spd > 1 ? launchVx * scale : fwd.x * 115;
+  player.knockVy = spd > 1 ? launchVy * scale : fwd.y * 115;
+  player.airZ = 6;
+  player.airVz = Math.min(115, 72 + impactSpd * 0.45);
+  player.tumbleAngle = 0;
+  player.ragdollTimer = 0.75;
+  player.hurtTimer = 1.2;
+
+  const dmg = Math.round(14 + Math.min(28, impactSpd * 0.25));
+  player.hp = Math.max(0, player.hp - dmg);
+  gs.shake = Math.min(6, gs.shake + 4);
+  sound.playHurt();
+
+  for (let k = 0; k < 8; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 22 + Math.random() * 45;
+    spawnParticle(player.x, player.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.gold : PAL.magenta, 0.4, 2);
+  }
+
+  if (player.hp <= 0) {
+    const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+    gs.cash -= fine;
+    gs.wasted = { timer: 2.8, fine };
+    sound.playBusted();
+  } else {
+    showToast(`WIPED OUT! -${dmg} HP`, PAL.magenta, 1.8);
+  }
+}
+
+function ejectNpcFromScooter(scooter, launchVx, launchVy, impactSpd, byPlayer = false) {
+  const gs = gameState;
+  if (!scooter.hasRider || scooter.role !== "npc") return;
+
+  scooter.role = "parked";
+  scooter.hasRider = false;
+
+  const spd = Math.hypot(launchVx, launchVy);
+  const scale = spd > 1 ? Math.min(175, Math.max(85, impactSpd * 1.35)) / spd : 0;
+  const fwd = forwardVec(scooter.angle);
+  const vx = spd > 1 ? launchVx * scale : fwd.x * 105;
+  const vy = spd > 1 ? launchVy * scale : fwd.y * 105;
+  const dmg = Math.round(22 + impactSpd * 0.35);
+
+  gs.peds.push({
+    x: scooter.x,
+    y: scooter.y,
+    vx,
+    vy,
+    sprite: scooter.riderSprite || "ped_a",
+    dir: 0,
+    anim: 0,
+    state: "down",
+    fleeTimer: 0,
+    wanderTimer: 2,
+    wanderAngle: 0,
+    hitCooldown: 1.5,
+    hp: Math.max(0, 50 - dmg),
+    maxHp: 50,
+    injured: true,
+    downTimer: 9.0,
+    airZ: 6,
+    airVz: Math.min(110, 68 + impactSpd * 0.42),
+    tumbleAngle: 0,
+  });
+  if (gs.peds.length > 28) {
+    const farIdx = gs.peds.findIndex((p) => p.airZ <= 0 && Math.hypot(p.x - gs.player.x, p.y - gs.player.y) > 220);
+    if (farIdx !== -1) gs.peds.splice(farIdx, 1);
+  }
+
+  for (let k = 0; k < 7; k++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 18 + Math.random() * 40;
+    spawnParticle(scooter.x, scooter.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.orange, 0.38, 2);
+  }
+
+  if (byPlayer) {
+    addWanted(1);
+    sound.playHurt();
+  }
+}
+
+function handleCrashEffects(car, intensity) {
+  if (intensity > 0.28) {
+    damageCar(car, intensity * 24);
+  }
+  if (car === gameState.player.car) {
+    gameState.shake = Math.min(4, gameState.shake + intensity * 3.5);
+    sound.playCrash(intensity);
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 25 + Math.random() * 45;
+    spawnParticle(car.x, car.y - 3, Math.cos(a) * s, Math.sin(a) * s, i % 2 ? PAL.gold : PAL.orange, 0.3, 2);
+  }
+  // Scooter wall/obstacle crash -> eject rider flying off!
+  if ((car.type === "car_scooter" || car.type === "car_police_scooter") && intensity > 0.32) {
+    const impactSpd = intensity * ((CAR_SPECS[car.type] && CAR_SPECS[car.type].maxSpeed) || 112);
+    const fwd = forwardVec(car.angle);
+    if (car === gameState.player.car) {
+      ejectPlayerFromScooter(car, fwd.x * impactSpd + car.vx * 0.5, fwd.y * impactSpd + car.vy * 0.5, impactSpd);
+    } else if (car.role === "npc" && car.hasRider) {
+      ejectNpcFromScooter(car, fwd.x * impactSpd, fwd.y * impactSpd, impactSpd, false);
+    }
+  }
+}
+
+function isCarryingContraband(player) {
+  if (player.car) return false;
+  const w = player.weapon;
+  if (w === "pistol") return !!player.ownedWeapons.pistol;
+  if (w === "smg") return !!player.ownedWeapons.smg;
+  if (w === "grenade") return !!(player.ownedWeapons.grenade && (player.ammo.grenade || 0) > 0);
+  return false;
+}
+
+function respawnPlayer(reason = "precinct") {
+  const gs = gameState;
+  const start = gs.world.getStartPos();
+  const station = gs.world.policeStation;
+  const hospital = gs.world.hospital;
+  const spawnX = reason === "precinct" && station
+    ? station.respawnX
+    : reason === "hospital" && hospital ? hospital.respawnX : start.x;
+  const spawnY = reason === "precinct" && station
+    ? station.respawnY
+    : reason === "hospital" && hospital ? hospital.respawnY : start.y;
+  const carSpawnX = reason === "precinct" && station
+    ? station.respawnX
+    : reason === "hospital" && hospital ? hospital.carSpawnX : start.carX;
+  const carSpawnY = reason === "precinct" && station
+    ? station.northExitY
+    : reason === "hospital" && hospital ? hospital.carSpawnY : start.carY;
+  if (gs.player.car) {
+    gs.player.car.role = "parked";
+    gs.player.car = null;
+  }
+  gs.player.x = spawnX;
+  gs.player.y = spawnY;
+  gs.player.dir = 0;
+  gs.player.hp = gs.player.maxHp;
+  gs.player.hurtTimer = 0;
+  gs.player.knockVx = 0;
+  gs.player.knockVy = 0;
+  gs.player.airZ = 0;
+  gs.player.airVz = 0;
+  gs.player.ragdollTimer = 0;
+  gs.player.tumbleAngle = 0;
+  gs.wantedLevel = 0;
+  gs.wantedZone = null;
+  gs.wantedEscapeTimer = 0;
+  gs.wantedDecay = 0;
+  gs.inRedZone = false;
+  gs.spottedByCop = false;
+  gs.arrestProgress = 0;
+  gs.busted = null;
+  gs.wasted = null;
+  gs.cameraFlash = 0;
+  gs.cameraFlashWorld = null;
+
+  // Remove HQ-dispatched cops; return street patrols to calm patrol state
+  gs.cars = gs.cars.filter((c) => c.role !== "police" || c.isPatrol);
+  for (const c of gs.cars) {
+    if (c.role === "police" && c.isPatrol) {
+      c.patrolState = "patrol";
+      c.alertTimer = 0;
+    }
+  }
+  for (const cop of gs.patrolCops) {
+    if (cop.state === "chase") cop.state = "patrol";
+    cop.alertTimer = 0;
+  }
+  const hasNearCar = gs.cars.some((c) => !c.wrecked && Math.hypot(c.x - spawnX, c.y - spawnY) < 95);
+  if (!hasNearCar) {
+    gs.cars.push(createCar("car_taxi", carSpawnX, carSpawnY, -Math.PI / 2, "parked"));
+  }
+  if (reason === "precinct") {
+    // Police confiscate illegal firearms & explosives upon arrest
+    gs.player.ownedWeapons.pistol = false;
+    gs.player.ownedWeapons.smg = false;
+    gs.player.ownedWeapons.grenade = false;
+    gs.player.ammo.pistol = 0;
+    gs.player.ammo.smg = 0;
+    gs.player.ammo.grenade = 0;
+    if (!gs.player.ownedWeapons[gs.player.weapon]) {
+      gs.player.weapon = "fist";
+    }
+  }
+  showToast(reason === "hospital" ? "DISCHARGED FROM HOSPITAL" : "RELEASED FROM POLICE HQ", PAL.cream, 2.4);
+}
+
+function checkPlayerRedLightViolation(prevX, prevY, curX, curY) {
+  const gs = gameState;
+  if (gs.cheats && gs.cheats.noWanted) return;
+  const { world } = gs;
+  for (const node of world.roadNodes) {
+    if (!node.hasSignal) continue;
+    const xMin = node.x - node.halfW;
+    const xMax = node.x + node.halfW;
+    const yMin = node.y - node.halfH;
+    const yMax = node.y + node.halfH;
+
+    if (curX < xMin || curX > xMax || curY < yMin || curY > yMax) continue;
+    const wasInside = prevX >= xMin && prevX <= xMax && prevY >= yMin && prevY <= yMax;
+    if (wasInside) continue;
+
+    let dir = -1;
+    if (prevX < xMin && curX >= xMin) dir = 0;
+    else if (prevX > xMax && curX <= xMax) dir = 2;
+    else if (prevY < yMin && curY >= yMin) dir = 1;
+    else if (prevY > yMax && curY <= yMax) dir = 3;
+    if (dir === -1) continue;
+
+    const signal = world.getDirSignal(node, dir, gs.time);
+    if (signal !== "red") continue;
+
+    const cooldownUntil = gs.redLightCooldowns.get(node.id) || 0;
+    if (gs.time < cooldownUntil) continue;
+    gs.redLightCooldowns.set(node.id, gs.time + 4.0);
+
+    const fine = RED_LIGHT_FINE;
+    gs.cash = Math.max(0, gs.cash - fine);
+    gs.cameraFlash = 0.55;
+
+    const poles = world.getTrafficLightPoles(node);
+    let flashPole = { x: node.x, y: node.y - 12 };
+    let bestD = Infinity;
+    for (const p of poles) {
+      const d = Math.hypot(p.x - curX, p.y - curY);
+      if (d < bestD) {
+        bestD = d;
+        flashPole = p;
+      }
+    }
+    gs.cameraFlashWorld = { x: flashPole.x, y: flashPole.y - 10, timer: 0.45 };
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      const spd = 25 + Math.random() * 35;
+      spawnParticle(flashPole.x, flashPole.y - 10, Math.cos(a) * spd, Math.sin(a) * spd, k % 2 ? PAL.cream : PAL.gold, 0.32, 2);
+    }
+
+    sound.playCameraFlash();
+    const witnessed = alertNearbyPatrols(curX, curY, 1, "RED LIGHT");
+    if (!witnessed) {
+      showToast(`RED LIGHT CAM! FINE -$${fine}`, PAL.magenta, 2.6);
+    }
+    break;
+  }
+}
+
+function initGame(assets) {
+  const world = new World();
+  const start = world.getStartPos();
+
+  const cars = spawnInitialTraffic(world, start.x, start.y, 18);
+  const starterSports = createCar("car_sports", start.carX, start.carY, -Math.PI / 2, "parked");
+  const starterScooter = createCar("car_scooter", start.carX + 26, start.carY + 4, -Math.PI / 2, "parked");
+  cars.push(starterSports, starterScooter);
+  const patrols = spawnPatrolVehicles(world, start.x, start.y, PATROL_CAR_COUNT, PATROL_SCOOTER_COUNT, cars);
+  cars.push(...patrols);
+
+  const peds = spawnPedestrians(world, start.x, start.y, 20);
+  const patrolCops = spawnPatrolCops(world, start.x, start.y, PATROL_COP_COUNT);
+  const dealer = spawnBlackMarketDealer(world);
+  const dropoff = pickDropoff(world, { x: start.x, y: start.y });
+  const initialDist = world.getDistrictName(start.x, start.y);
+
+  gameState = {
+    assets,
+    world,
+    player: {
+      x: start.x,
+      y: start.y,
+      dir: 0,
+      anim: 0,
+      car: null,
+      hp: 100,
+      maxHp: 100,
+      hurtTimer: 0,
+      knockVx: 0,
+      knockVy: 0,
+      airZ: 0,
+      airVz: 0,
+      ragdollTimer: 0,
+      tumbleAngle: 0,
+      weapon: "fist",
+      ownedWeapons: { fist: true, bat: false, pistol: false, smg: false, grenade: false },
+      ammo: { pistol: 0, smg: 0, grenade: 0 },
+      attackCooldown: 0,
+      swingTimer: 0,
+      swingAngle: 0,
+      swingWeapon: "fist",
+    },
+    cars,
+    peds,
+    patrolCops,
+    dealer,
+    bullets: [],
+    grenades: [],
+    shopOpen: false,
+    cheats: { godMode: false, noWanted: false, infAmmo: false },
+    cheatMenuOpen: false,
+    cheatMenuIdx: 0,
+    cheatSpawnIdx: 0,
+    cheatTpIdx: 0,
+    cheatSpawnLabel: CHEAT_SPAWN_LIST[0].label,
+    cheatTpLabel: CHEAT_TP_LIST[0],
+    settingsMenuOpen: false,
+    settingsMenuIdx: 0,
+    audioSettings: sound.getSettings(),
+    carryingContraband: false,
+    contrabandRadius: CONTRABAND_ALERT_RADIUS,
+    servicePrompt: null,
+    skids: [],
+    particles: [],
+    explosions: [],
+    dropoff,
+    cash: 500,
+    deliveries: 0,
+    cameraFlash: 0,
+    cameraFlashWorld: null,
+    redLightCooldowns: new Map(),
+    wantedLevel: 0,
+    wantedZone: null, // { x, y, radius }
+    wantedEscapeTimer: 0,
+    wantedDecay: 0,
+    inRedZone: false,
+    spottedByCop: false,
+    arrestProgress: 0,
+    busted: null, // { timer, fine }
+    wasted: null, // { timer, fine }
+    camX: start.x - VIEW_W * 0.5,
+    camY: start.y - VIEW_H * 0.5,
+    shake: 0,
+    time: 0,
+    toast: { text: "WELCOME TO TAICHUNG! [E] DRIVE [TAB] MAP", color: PAL.cyan, timer: 4.5 },
+    lastDistrict: initialDist,
+    districtBanner: null,
+    nearCar: null,
+    npcHornCooldown: 0,
+    pedPanicCooldown: 0,
+    footstepTimer: 0,
+    crosswalkBeepTimer: 1.0,
+    ambientEventTimer: 12 + Math.random() * 14,
+    fps: 60,
+    showFps: false,
+    showFullMap: false,
+  };
+
+  window.__CITYRUSH__ = gameState;
+}
+
+function update(dt) {
+  const gs = gameState;
+  const { player, world, cars, peds } = gs;
+  gs.time += dt;
+  gs.showFps = showFps;
+  gs.showFullMap = showFullMap;
+  gs.audioSettings = sound.getSettings();
+  gs.cheatSpawnLabel = (CHEAT_SPAWN_LIST[gs.cheatSpawnIdx] || CHEAT_SPAWN_LIST[0]).label;
+  gs.cheatTpLabel = CHEAT_TP_LIST[gs.cheatTpIdx] || CHEAT_TP_LIST[0];
+
+  if (gs.toast && gs.toast.timer > 0) gs.toast.timer -= dt;
+  if (gs.districtBanner && gs.districtBanner.timer > 0) gs.districtBanner.timer -= dt;
+  if (gs.shake > 0) gs.shake = Math.max(0, gs.shake - dt * 14);
+  if (gs.cameraFlash > 0) gs.cameraFlash = Math.max(0, gs.cameraFlash - dt);
+  if (gs.cameraFlashWorld) {
+    gs.cameraFlashWorld.timer -= dt;
+    if (gs.cameraFlashWorld.timer <= 0) gs.cameraFlashWorld = null;
+  }
+
+  // Detect seamless district crossing -> show floating banner
+  const curDistrict = world.getDistrictName(player.x, player.y);
+  if (curDistrict !== gs.lastDistrict) {
+    gs.lastDistrict = curDistrict;
+    gs.districtBanner = { name: curDistrict, timer: 2.2 };
+  }
+
+  // If currently BUSTED or WASTED, freeze gameplay until release timer finishes
+  if (gs.busted) {
+    gs.busted.timer -= dt;
+    sound.updateContinuous(false, 0, 0, gs.time);
+    sound.updateAmbience("default", 0, 0);
+    if (gs.busted.timer <= 0) {
+      respawnPlayer("precinct");
+    }
+    return;
+  }
+  if (gs.wasted) {
+    gs.wasted.timer -= dt;
+    sound.updateContinuous(false, 0, 0, gs.time);
+    sound.updateAmbience("default", 0, 0);
+    if (gs.wasted.timer <= 0) {
+      respawnPlayer("hospital");
+    }
+    return;
+  }
+  if (player.hurtTimer > 0) player.hurtTimer -= dt;
+  if (player.attackCooldown > 0) player.attackCooldown = Math.max(0, player.attackCooldown - dt);
+  if (player.swingTimer > 0) player.swingTimer = Math.max(0, player.swingTimer - dt);
+
+  // Close Black Market shop if player enters a car, moves away, or dealer dies
+  if (gs.shopOpen) {
+    if (
+      player.car ||
+      !gs.dealer ||
+      gs.dealer.downTimer > 0 ||
+      Math.hypot(player.x - gs.dealer.x, player.y - gs.dealer.y) > 42
+    ) {
+      gs.shopOpen = false;
+    }
+  }
+
+  // Handle Digit Keys (1-5): Buy in Black Market if shop is open, else switch weapon
+  if (justPressedDigit) {
+    const dig = justPressedDigit;
+    justPressedDigit = null;
+    if (gs.shopOpen) {
+      buyBlackMarketItem(dig);
+    } else {
+      const wId = WEAPON_ORDER[Number(dig) - 1];
+      if (wId) {
+        if (player.ownedWeapons[wId]) {
+          player.weapon = wId;
+          showToast(`EQUIPPED ${WEAPONS[wId].name}`, PAL.cyan, 1.2);
+        } else {
+          sound.playEmptyClick();
+          showToast(`${WEAPONS[wId].name} LOCKED! FIND BLACK MKT`, PAL.magenta, 1.6);
+        }
+      }
+    }
+  }
+
+  // Handle H: Player Vehicle Horn (scares nearby pedestrians out of the road!)
+  if (justPressedH) {
+    justPressedH = false;
+    if (player.car && !player.car.wrecked && !gs.cheatMenuOpen && !gs.settingsMenuOpen && !showFullMap) {
+      sound.playHorn(player.car.type, 1.0);
+      for (const p of peds) {
+        if (p.downTimer > 0) continue;
+        const dx = p.x - player.car.x;
+        const dy = p.y - player.car.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 58 && d > 0.1) {
+          p.state = "flee";
+          p.fleeTimer = 2.0;
+          p.vx = (dx / d) * 44;
+          p.vy = (dy / d) * 44;
+        }
+      }
+    }
+  }
+
+  // Handle Q: Cycle through owned weapons
+  if (justPressedQ) {
+    justPressedQ = false;
+    const owned = WEAPON_ORDER.filter((id) => player.ownedWeapons[id]);
+    if (owned.length > 1) {
+      const idx = owned.indexOf(player.weapon);
+      player.weapon = owned[(idx + 1) % owned.length];
+      showToast(`EQUIPPED ${WEAPONS[player.weapon].name}`, PAL.cyan, 1.2);
+    }
+  }
+
+  // Input axes (paused while Cheat or Settings Menu is open so arrow/WASD keys only navigate the menu)
+  const menuBlock = gs.cheatMenuOpen || gs.settingsMenuOpen;
+  const up = !menuBlock && (keys["w"] || keys["arrowup"]);
+  const down = !menuBlock && (keys["s"] || keys["arrowdown"]);
+  const left = !menuBlock && (keys["a"] || keys["arrowleft"]);
+  const right = !menuBlock && (keys["d"] || keys["arrowright"]);
+  const handbrake = !menuBlock && keys[" "];
+
+  // Find nearest drivable car when on foot
+  gs.nearCar = null;
+  if (!player.car) {
+    let bestD = 26;
+    for (const c of cars) {
+      if (c.wrecked) continue;
+      const d = Math.hypot(c.x - player.x, c.y - player.y);
+      if (d < bestD) {
+        bestD = d;
+        gs.nearCar = c;
+      }
+    }
+  }
+
+  // Handle E: Enter / Exit / Carjack (blocked while airborne or recovering from wipeout)
+  if (justPressedE) {
+    justPressedE = false;
+    if (player.airZ > 0 || player.ragdollTimer > 0) {
+      // Cannot enter/exit mid-flight
+    } else if (player.car) {
+      const c = player.car;
+      const offsets = [
+        { x: -16, y: 0 },
+        { x: 16, y: 0 },
+        { x: 0, y: -16 },
+        { x: 0, y: 16 },
+      ];
+      let ex = c.x;
+      let ey = c.y;
+      for (const o of offsets) {
+        if (!world.collidesCircle(c.x + o.x, c.y + o.y, 4)) {
+          ex = c.x + o.x;
+          ey = c.y + o.y;
+          break;
+        }
+      }
+      c.role = "parked";
+      c.hasRider = false;
+      player.car = null;
+      player.x = ex;
+      player.y = ey;
+      gs.arrestProgress = 0;
+      sound.playDoor();
+    } else if (gs.nearCar) {
+      const target = gs.nearCar;
+      const wasPolice = target.role === "police" || target.type === "car_police" || target.type === "car_police_scooter";
+      const wasNpc = target.role === "npc";
+      target.role = "player";
+      target.isPatrol = false;
+      target.hasRider = true;
+      player.car = target;
+      gs.arrestProgress = 0;
+      sound.playDoor();
+      if (wasPolice) {
+        addWanted(1);
+        showToast(target.type === "car_police_scooter" ? "STOLE POLICE SCOOTER!" : "STOLE POLICE CRUISER!", PAL.magenta);
+      } else if (wasNpc) {
+        const witnessed = alertNearbyPatrols(player.x, player.y, 1, "CARJACKING");
+        if (!witnessed) {
+          showToast(`HIJACKED ${CAR_SPECS[target.type].name}!`, PAL.gold, 1.6);
+        }
+      }
+    }
+  }
+
+  // Check Hospital & Auto Repair Service Pads + Handle [R] Service Action
+  gs.servicePrompt = null;
+  const playerSpdNow = player.car ? Math.hypot(player.car.vx, player.car.vy) : 0;
+  if (world.hospital && playerSpdNow < 26) {
+    const h = world.hospital;
+    if (Math.hypot(player.x - h.serviceX, player.y - h.serviceY) <= h.serviceRadius) {
+      const missing = player.maxHp - player.hp;
+      if (missing <= 0) {
+        gs.servicePrompt = { type: "hospital", canUse: false, text: "HOSPITAL: HP FULL", color: PAL.cyan };
+      } else {
+        const cost = Math.min(150, Math.max(50, Math.round(missing * 2)));
+        const canUse = gs.cash >= cost;
+        gs.servicePrompt = {
+          type: "hospital",
+          canUse,
+          cost,
+          text: canUse ? `[R] HEAL HP -$${cost}` : `HEAL NEEDS $${cost}`,
+          color: canUse ? PAL.cyanGl : PAL.magenta,
+        };
+      }
+    }
+  }
+  if (!gs.servicePrompt && world.repairShop && playerSpdNow < 32) {
+    const r = world.repairShop;
+    if (Math.hypot(player.x - r.serviceX, player.y - r.serviceY) <= r.serviceRadius) {
+      let targetCar = player.car;
+      if (!targetCar) {
+        let bestD = r.serviceRadius + 8;
+        for (const c of cars) {
+          if (c.exploded) continue;
+          const d = Math.hypot(c.x - r.serviceX, c.y - r.serviceY);
+          if (d < bestD) {
+            bestD = d;
+            targetCar = c;
+          }
+        }
+      }
+      if (targetCar && !targetCar.exploded) {
+        const missing = targetCar.maxHp - targetCar.hp;
+        if (!targetCar.wrecked && missing <= 0) {
+          gs.servicePrompt = { type: "repair", canUse: false, text: "AUTO REPAIR: CAR MINT", color: PAL.gold };
+        } else {
+          const cost = targetCar.wrecked ? 250 : Math.min(200, Math.max(60, Math.round(missing * 1.8)));
+          const canUse = gs.cash >= cost;
+          gs.servicePrompt = {
+            type: "repair",
+            canUse,
+            cost,
+            car: targetCar,
+            text: canUse ? `[R] REPAIR CAR -$${cost}` : `REPAIR NEEDS $${cost}`,
+            color: canUse ? PAL.gold : PAL.magenta,
+          };
+        }
+      } else {
+        gs.servicePrompt = { type: "repair", canUse: false, text: "DRIVE CAR INTO REPAIR BAY", color: PAL.concLt };
+      }
+    }
+  }
+
+  // Check Black Market Dealer proximity (on foot, dealer alive)
+  if (!gs.servicePrompt && !player.car && gs.dealer && gs.dealer.downTimer <= 0) {
+    if (Math.hypot(player.x - gs.dealer.x, player.y - gs.dealer.y) <= 28) {
+      gs.servicePrompt = {
+        type: "dealer",
+        canUse: true,
+        text: gs.shopOpen ? "[1-5] BUY  [R/ESC] CLOSE" : "[R] BLACK MARKET SHOP",
+        color: PAL.magenta,
+      };
+    }
+  }
+
+  if (justPressedR) {
+    justPressedR = false;
+    const sp = gs.servicePrompt;
+    if (sp && sp.type === "dealer") {
+      gs.shopOpen = !gs.shopOpen;
+    } else if (sp && sp.type === "hospital") {
+      if (sp.canUse) {
+        gs.cash -= sp.cost;
+        player.hp = player.maxHp;
+        player.hurtTimer = 0;
+        sound.playHeal();
+        showToast(`TREATED! HP FULL -$${sp.cost}`, PAL.cyanGl, 2.2);
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          spawnParticle(player.x, player.y - 4, Math.cos(a) * 32, Math.sin(a) * 32 - 12, k % 2 ? PAL.cyanGl : PAL.cream, 0.5, 2);
+        }
+      } else if (sp.cost) {
+        showToast(`NEED $${sp.cost} TO HEAL!`, PAL.magenta, 1.8);
+      }
+    } else if (sp && sp.type === "repair") {
+      if (sp.canUse && sp.car) {
+        gs.cash -= sp.cost;
+        sp.car.hp = sp.car.maxHp;
+        sp.car.wrecked = false;
+        sp.car.exploded = false;
+        sp.car.explodeTimer = 0;
+        sp.car.wreckTimer = 0;
+        sound.playRepair();
+        showToast(`CAR REPAIRED! -$${sp.cost}`, PAL.gold, 2.2);
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2;
+          spawnParticle(sp.car.x, sp.car.y - 4, Math.cos(a) * 40, Math.sin(a) * 40, k % 2 ? PAL.gold : PAL.cyanGl, 0.5, 2);
+        }
+      } else if (sp.cost) {
+        showToast(`NEED $${sp.cost} TO REPAIR!`, PAL.magenta, 1.8);
+      }
+    }
+  }
+
+  // On-foot weapon firing / melee / grenade throw (Space, J, or Left Mouse Click)
+  if (!player.car && !gs.shopOpen && !gs.cheatMenuOpen && !gs.settingsMenuOpen && !showFullMap) {
+    const curW = WEAPONS[player.weapon] || WEAPONS.fist;
+    const mouseTrigger = justMouseDown || (curW.auto && mouseDown);
+    const keyTrigger = justPressedAttack || (curW.auto && (keys["j"] || keys[" "]));
+    if (mouseTrigger) {
+      const worldMx = gs.camX + mouseCanvasX;
+      const worldMy = gs.camY + mouseCanvasY;
+      const aimAng = Math.atan2(worldMy - (player.y - 4), worldMx - player.x);
+      performWeaponAttack(aimAng);
+    } else if (keyTrigger) {
+      performWeaponAttack(getPlayerFacingAngle(player.dir));
+    }
+  }
+  justPressedAttack = false;
+  justMouseDown = false;
+
+  // Update Player (on foot vs driving)
+  if (player.car) {
+    const prevCarX = player.car.x;
+    const prevCarY = player.car.y;
+    const throttle = (up ? 1 : 0) - (down ? 1 : 0);
+    const steer = (right ? 1 : 0) - (left ? 1 : 0);
+    stepCarPhysics(
+      player.car,
+      { throttle, steer, handbrake },
+      dt,
+      world,
+      handleCrashEffects,
+      handleDriftEffects
+    );
+    // Re-check player.car because handleCrashEffects may have ejected player from scooter!
+    if (player.car) {
+      player.x = player.car.x;
+      player.y = player.car.y;
+      if (!player.car.wrecked && Math.hypot(player.car.vx, player.car.vy) > 15) {
+        checkPlayerRedLightViolation(prevCarX, prevCarY, player.car.x, player.car.y);
+      }
+    }
+  } else {
+    // Airborne flight & ground tumble recovery after scooter wipeout
+    const airborne = player.airZ > 0 || player.airVz > 0;
+    if (airborne) {
+      player.airVz -= 260 * dt;
+      player.airZ += player.airVz * dt;
+      player.tumbleAngle += dt * 11;
+      const kx = player.x + player.knockVx * dt;
+      const ky = player.y + player.knockVy * dt;
+      if (!world.collidesCircle(kx, player.y, 4)) player.x = kx;
+      else player.knockVx = -player.knockVx * 0.35;
+      if (!world.collidesCircle(player.x, ky, 4)) player.y = ky;
+      else player.knockVy = -player.knockVy * 0.35;
+      player.knockVx *= Math.exp(-1.5 * dt);
+      player.knockVy *= Math.exp(-1.5 * dt);
+      if (player.airZ <= 0) {
+        player.airZ = 0;
+        player.airVz = 0;
+        player.tumbleAngle = 0;
+        gs.shake = Math.min(4, gs.shake + 2);
+        for (let k = 0; k < 5; k++) {
+          spawnParticle(player.x, player.y, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, PAL.concMd, 0.3, 2);
+        }
+      }
+    } else {
+      if (player.ragdollTimer > 0) player.ragdollTimer = Math.max(0, player.ragdollTimer - dt);
+      // Apply knockback velocity if recently struck by a vehicle
+      if (Math.hypot(player.knockVx, player.knockVy) > 4) {
+        const kx = player.x + player.knockVx * dt;
+        const ky = player.y + player.knockVy * dt;
+        if (!world.collidesCircle(kx, player.y, 4)) player.x = kx;
+        if (!world.collidesCircle(player.x, ky, 4)) player.y = ky;
+        player.knockVx *= Math.exp(-8 * dt);
+        player.knockVy *= Math.exp(-8 * dt);
+      }
+
+      let mx = player.ragdollTimer > 0 ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
+      let my = player.ragdollTimer > 0 ? 0 : (down ? 1 : 0) - (up ? 1 : 0);
+      const len = Math.hypot(mx, my);
+      if (len > 0) {
+        mx /= len;
+        my /= len;
+        const walkSpeed = player.hp < 35 ? 38 : 54; // Slightly slower when critically injured
+        const nx = player.x + mx * walkSpeed * dt;
+        const ny = player.y + my * walkSpeed * dt;
+        if (!world.collidesCircle(nx, player.y, 4)) player.x = nx;
+        if (!world.collidesCircle(player.x, ny, 4)) player.y = ny;
+
+        player.anim += dt * 9;
+        gs.footstepTimer -= dt;
+        if (gs.footstepTimer <= 0) {
+          gs.footstepTimer = player.hp < 35 ? 0.34 : 0.25;
+          sound.playFootstep();
+        }
+        if (Math.abs(mx) > Math.abs(my)) {
+          player.dir = mx < 0 ? 2 : 3;
+        } else {
+          player.dir = my < 0 ? 1 : 0;
+        }
+      } else {
+        player.anim = 0;
+        gs.footstepTimer = 0.08;
+      }
+    }
+
+    // Check if any moving vehicle strikes the player on foot!
+    if (player.hurtTimer <= 0 && player.airZ <= 0 && !(gs.cheats && gs.cheats.godMode)) {
+      for (const c of cars) {
+        const spd = Math.hypot(c.vx, c.vy);
+        if (spd < 18) continue;
+        const d = Math.hypot(player.x - c.x, player.y - c.y);
+        if (d < 12) {
+          const dmg = Math.round(12 + spd * 0.35);
+          player.hp = Math.max(0, player.hp - dmg);
+          player.hurtTimer = 0.9;
+          const dx = player.x - c.x;
+          const dy = player.y - c.y;
+          const nx = d > 0.01 ? dx / d : 0;
+          const ny = d > 0.01 ? dy / d : 0;
+          let dirX = (c.vx / spd) * 0.72 + nx * 0.48;
+          let dirY = (c.vy / spd) * 0.72 + ny * 0.48;
+          const len = Math.hypot(dirX, dirY);
+          if (len > 0.01) {
+            dirX /= len;
+            dirY /= len;
+          } else {
+            dirX = nx || 1;
+            dirY = ny;
+          }
+          const launchSpd = Math.min(220, Math.max(90, spd * 1.45));
+          player.knockVx = dirX * launchSpd;
+          player.knockVy = dirY * launchSpd;
+          player.airZ = 4;
+          player.airVz = Math.min(125, 58 + spd * 0.55);
+          player.tumbleAngle = 0;
+          player.ragdollTimer = Math.min(0.85, 0.35 + spd * 0.004);
+          if (c.role === "npc") c.stopTimer = 1.2;
+          gs.shake = Math.min(5, gs.shake + 3.5);
+          sound.playHurt();
+          for (let k = 0; k < 7; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 20 + Math.random() * 40;
+            spawnParticle(player.x, player.y - 4, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.magenta : PAL.crimMd, 0.35, 2);
+          }
+          if (player.hp <= 0) {
+            const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+            gs.cash -= fine;
+            gs.wasted = { timer: 2.8, fine };
+            sound.playBusted();
+            return;
+          } else {
+            showToast(`HIT BY CAR! -${dmg} HP`, PAL.magenta, 1.5);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // Contraband Yellow Alert Zone: visibly holding firearms or grenades on foot alerts any patrol entering the zone
+  gs.carryingContraband = !(gs.cheats && gs.cheats.noWanted) && isCarryingContraband(player);
+  if (gs.carryingContraband && gs.wantedLevel === 0) {
+    let spottedUnit = null;
+    for (const c of cars) {
+      if (c.role === "police" && !c.wrecked) {
+        if (Math.hypot(c.x - player.x, c.y - player.y) <= CONTRABAND_ALERT_RADIUS) {
+          c.patrolState = "chase";
+          c.alertTimer = 1.6;
+          spottedUnit = c;
+          break;
+        }
+      }
+    }
+    if (!spottedUnit) {
+      for (const cop of gs.patrolCops) {
+        if (cop.state !== "down" && Math.hypot(cop.x - player.x, cop.y - player.y) <= CONTRABAND_ALERT_RADIUS) {
+          cop.state = "chase";
+          cop.alertTimer = 1.6;
+          spottedUnit = cop;
+          break;
+        }
+      }
+    }
+    if (spottedUnit) {
+      sound.playWhistle();
+      gs.wantedLevel = 1;
+      gs.wantedEscapeTimer = 0;
+      setRedZone(player.x, player.y, 1);
+      showToast("PATROL SPOTTED WEAPONS! WANTED!", PAL.magenta, 2.6);
+      ensurePoliceCount();
+    }
+  }
+
+  // GTA Red Zone & Police Sight Check (police vehicles + foot patrol cops)
+  gs.spottedByCop = false;
+  gs.inRedZone = false;
+  if (gs.wantedLevel > 0 && gs.wantedZone) {
+    const wasOutside = Math.hypot(player.x - gs.wantedZone.x, player.y - gs.wantedZone.y) > gs.wantedZone.radius;
+    for (const c of cars) {
+      if (c.role === "police" && !c.wrecked) {
+        if (Math.hypot(c.x - player.x, c.y - player.y) < COP_SIGHT_RANGE) {
+          gs.spottedByCop = true;
+          if (c.isPatrol && c.patrolState !== "chase") {
+            c.patrolState = "chase";
+            c.alertTimer = 1.4;
+            sound.playWhistle();
+          }
+          break;
+        }
+      }
+    }
+    if (!gs.spottedByCop) {
+      for (const cop of gs.patrolCops) {
+        if (cop.state !== "down" && Math.hypot(cop.x - player.x, cop.y - player.y) < COP_SIGHT_RANGE) {
+          gs.spottedByCop = true;
+          if (cop.state !== "chase") {
+            cop.state = "chase";
+            cop.alertTimer = 1.4;
+            sound.playWhistle();
+          }
+          break;
+        }
+      }
+    }
+    if (gs.spottedByCop && wasOutside) {
+      setRedZone(player.x, player.y, gs.wantedLevel);
+      gs.wantedEscapeTimer = 0;
+      showToast("SPOTTED! RED ZONE MOVED!", PAL.magenta, 1.8);
+    }
+    gs.inRedZone = Math.hypot(player.x - gs.wantedZone.x, player.y - gs.wantedZone.y) <= gs.wantedZone.radius;
+  }
+
+  if (gs.npcHornCooldown > 0) gs.npcHornCooldown = Math.max(0, gs.npcHornCooldown - dt);
+  if (gs.pedPanicCooldown > 0) gs.pedPanicCooldown = Math.max(0, gs.pedPanicCooldown - dt);
+
+  const handleNpcHorn = (car) => {
+    if (gs.npcHornCooldown > 0) return;
+    const d = Math.hypot(car.x - player.x, car.y - player.y);
+    if (d > 210) return;
+    const vol = Math.max(0.12, 1 - d / 210) * 0.72;
+    sound.playHorn(car.type, vol, "ambience");
+    gs.npcHornCooldown = 1.35 + Math.random() * 1.1;
+  };
+
+  // Update AI & Parked Cars + Emit Damage Smoke/Fire
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const c = cars[i];
+
+    // Emit smoke/fire for damaged or wrecked cars
+    if (c.wrecked || c.hp < c.maxHp * 0.55) {
+      c.smokeTimer -= dt;
+      if (c.smokeTimer <= 0) {
+        const burning = c.wrecked && !c.exploded;
+        c.smokeTimer = burning
+          ? Math.max(0.03, 0.04 + (c.explodeTimer || 0) * 0.012)
+          : c.wrecked ? 0.14 : (c.hp < c.maxHp * 0.25 ? 0.1 : 0.18);
+        const fwd = forwardVec(c.angle);
+        const hx = c.x + fwd.x * 7 + (Math.random() - 0.5) * 4;
+        const hy = c.y + fwd.y * 7 - 5;
+        if (burning || c.hp < c.maxHp * 0.25) {
+          spawnParticle(hx, hy, (Math.random() - 0.5) * 14, -16 - Math.random() * 14, Math.random() < 0.5 ? PAL.orange : PAL.gold, 0.34, burning ? 3 : 2);
+        }
+        spawnParticle(hx, hy - 2, (Math.random() - 0.5) * 8, -12 - Math.random() * 8, c.wrecked ? PAL.shadow : PAL.asphaltMd, 0.55, 2);
+      }
+    }
+
+    // 5-second fuse countdown on wrecked cars -> EXPLODE!
+    if (c.wrecked && !c.exploded) {
+      c.explodeTimer = (c.explodeTimer ?? WRECK_EXPLODE_SEC) - dt;
+      if (c.explodeTimer <= 0) {
+        detonateCar(c);
+      }
+    }
+
+    // Tow away abandoned exploded wrecks so streets stay clear
+    if (c.wrecked && c.exploded && c !== player.car) {
+      c.wreckTimer = (c.wreckTimer || 0) + dt;
+      const distP = Math.hypot(c.x - player.x, c.y - player.y);
+      if ((c.wreckTimer > 10 && distP > 110) || c.wreckTimer > 24) {
+        cars.splice(i, 1);
+        continue;
+      }
+    }
+
+    if (c.alertTimer > 0) c.alertTimer = Math.max(0, c.alertTimer - dt);
+    if (c === player.car) continue;
+    if (c.role === "npc") {
+      updateNpcCar(c, dt, world, cars, player, peds, handleCrashEffects, gs.time, handleNpcHorn);
+    } else if (c.role === "police") {
+      if (c.isPatrol) {
+        if (gs.wantedLevel > 0 && gs.wantedZone) {
+          if (c.patrolState === "patrol" && Math.hypot(c.x - player.x, c.y - player.y) <= PATROL_CRIME_SIGHT) {
+            c.patrolState = "chase";
+            c.alertTimer = 1.4;
+            sound.playWhistle();
+          }
+          if (c.patrolState === "chase") {
+            const tx = (gs.spottedByCop || gs.inRedZone) ? player.x : gs.wantedZone.x;
+            const ty = (gs.spottedByCop || gs.inRedZone) ? player.y : gs.wantedZone.y;
+            updatePoliceCar(c, dt, world, tx, ty, gs.wantedLevel, handleCrashEffects, handleDriftEffects);
+          } else {
+            updateNpcCar(c, dt, world, cars, player, peds, handleCrashEffects, gs.time, handleNpcHorn);
+          }
+        } else {
+          if (c.patrolState === "chase") {
+            c.patrolState = "patrol";
+            c.nodeId = world.getClosestRoadNode(c.x, c.y).id;
+            pickNextTrafficTarget(c, world);
+          }
+          updateNpcCar(c, dt, world, cars, player, peds, handleCrashEffects, gs.time, handleNpcHorn);
+        }
+      } else if (gs.wantedLevel > 0 && gs.wantedZone) {
+        // HQ-dispatched police: chase player directly if inside red zone or spotted; otherwise search around the red zone center
+        const tx = (gs.spottedByCop || gs.inRedZone) ? player.x : gs.wantedZone.x;
+        const ty = (gs.spottedByCop || gs.inRedZone) ? player.y : gs.wantedZone.y;
+        updatePoliceCar(c, dt, world, tx, ty, gs.wantedLevel, handleCrashEffects, handleDriftEffects);
+      } else {
+        stepCarPhysics(c, { throttle: 0, steer: 0, handbrake: false }, dt, world);
+        if (Math.hypot(c.x - player.x, c.y - player.y) > 220) {
+          cars.splice(i, 1);
+        }
+      }
+    } else if (c.role === "parked") {
+      stepCarPhysics(c, { throttle: 0, steer: 0, handbrake: true }, dt, world);
+    }
+  }
+
+  // Car-vs-Car Collisions (elastic bump + HP damage + wanted trigger)
+  for (let i = 0; i < cars.length; i++) {
+    for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i];
+      const b = cars[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = a.radius + b.radius;
+      if (dist > 0.01 && dist < minDist) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = (minDist - dist) * 0.55;
+        if (!world.collidesCircle(a.x - nx * overlap, a.y - ny * overlap, a.radius)) {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+        }
+        if (!world.collidesCircle(b.x + nx * overlap, b.y + ny * overlap, b.radius)) {
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+        }
+        const relV = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (relV > 0) {
+          const preAvx = a.vx, preAvy = a.vy, preBvx = b.vx, preBvy = b.vy;
+          const imp = relV * 0.65;
+          a.vx -= nx * imp;
+          a.vy -= ny * imp;
+          b.vx += nx * imp;
+          b.vy += ny * imp;
+          if (relV > 38) {
+            // Scooter rider ejection on vehicle-vs-vehicle impact!
+            if (a.type === "car_scooter") {
+              if (a === player.car) {
+                ejectPlayerFromScooter(a, preAvx - nx * relV * 0.65, preAvy - ny * relV * 0.65, relV);
+              } else if (a.role === "npc" && a.hasRider) {
+                ejectNpcFromScooter(a, preAvx - nx * relV * 0.9, preAvy - ny * relV * 0.9, relV, b === player.car);
+              }
+            }
+            if (b.type === "car_scooter") {
+              if (b === player.car) {
+                ejectPlayerFromScooter(b, preBvx + nx * relV * 0.65, preBvy + ny * relV * 0.65, relV);
+              } else if (b.role === "npc" && b.hasRider) {
+                ejectNpcFromScooter(b, preBvx + nx * relV * 0.9, preBvy + ny * relV * 0.9, relV, a === player.car);
+              }
+            }
+          }
+          if (relV > 45) {
+            const dmg = relV * 0.22;
+            damageCar(a, dmg);
+            damageCar(b, dmg);
+            handleCrashEffects(a === player.car ? a : b, Math.min(1.5, relV / 110));
+            if (a === player.car || b === player.car) {
+              const other = a === player.car ? b : a;
+              if (other.role === "police" || relV > 85) {
+                addWanted(1);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Update Pedestrians (injury & knockdown on vehicle hit)
+  updatePedestrians(peds, dt, world, cars, player, (ped, car, spd) => {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 18 + Math.random() * 35;
+      spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.38, 2);
+    }
+    if (car.role === "npc") {
+      car.stopTimer = 1.2;
+    }
+    if (car === player.car) {
+      addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
+      handleCrashEffects(player.car, 0.35);
+      sound.playHurt();
+    }
+  }, (ped) => {
+    if (gs.pedPanicCooldown > 0) return;
+    const d = Math.hypot(ped.x - player.x, ped.y - player.y);
+    if (d < 150) {
+      sound.playPedPanic(Math.max(0.2, 1 - d / 150));
+      gs.pedPanicCooldown = 0.85 + Math.random() * 0.6;
+    }
+  });
+
+  // Update Foot Patrol Police Officers
+  updatePatrolCops(gs.patrolCops, dt, world, cars, player, gs.wantedLevel, gs.wantedZone, (cop, car) => {
+    for (let k = 0; k < 6; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 18 + Math.random() * 35;
+      spawnParticle(cop.x, cop.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.skyRef, 0.38, 2);
+    }
+    if (car === player.car) {
+      addWanted(2);
+      handleCrashEffects(player.car, 0.35);
+      sound.playHurt();
+      showToast("HIT POLICE OFFICER! +2 STARS!", PAL.magenta, 2.2);
+    }
+  });
+
+  // Update Black Market Dealer (single citywide dealer; respawns randomly when killed)
+  updateBlackMarketDealer(
+    gs.dealer,
+    dt,
+    world,
+    cars,
+    (dealer, car) => {
+      for (let k = 0; k < 6; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 18 + Math.random() * 35;
+        spawnParticle(dealer.x, dealer.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.38, 2);
+      }
+      if (dealer.hp <= 0) {
+        gs.shopOpen = false;
+        showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
+      }
+      if (car === player.car) {
+        alertNearbyPatrols(dealer.x, dealer.y, 1, "HIT AND RUN");
+        sound.playHurt();
+      }
+    },
+    () => {
+      showToast("BLACK MARKET DEALER RELOCATED!", PAL.magenta, 2.6);
+    }
+  );
+
+  // Update Bullets
+  for (let i = gs.bullets.length - 1; i >= 0; i--) {
+    const b = gs.bullets[i];
+    b.prevX = b.x;
+    b.prevY = b.y;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    if (b.life <= 0 || world.collidesCircle(b.x, b.y, 1.5)) {
+      spawnParticle(b.x, b.y, (Math.random() - 0.5) * 28, (Math.random() - 0.5) * 28, PAL.gold, 0.16, 2);
+      gs.bullets.splice(i, 1);
+      continue;
+    }
+
+    let hit = false;
+    for (const p of peds) {
+      if (p.downTimer > 0) continue;
+      if (Math.hypot(b.x - p.x, b.y - (p.y - 5)) < 8) {
+        hitPersonWithWeapon(p, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, false);
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) {
+      for (const cop of gs.patrolCops) {
+        if (cop.downTimer > 0) continue;
+        if (Math.hypot(b.x - cop.x, b.y - (cop.y - 5)) < 8) {
+          hitPersonWithWeapon(cop, b.dmgPed, b.vx * 0.18, b.vy * 0.18, true, false);
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit && gs.dealer && gs.dealer.downTimer <= 0) {
+      if (Math.hypot(b.x - gs.dealer.x, b.y - (gs.dealer.y - 5)) < 8) {
+        hitPersonWithWeapon(gs.dealer, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, true);
+        hit = true;
+      }
+    }
+    if (!hit) {
+      for (const c of cars) {
+        if (c === player.car) continue;
+        if (Math.hypot(b.x - c.x, b.y - c.y) < c.radius + 3) {
+          damageCar(c, b.dmgCar);
+          spawnParticle(b.x, b.y, -b.vx * 0.12, -b.vy * 0.12, PAL.gold, 0.2, 2);
+          if (c.role === "police") addWanted(1);
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (hit) gs.bullets.splice(i, 1);
+  }
+
+  // Update Thrown Grenades
+  for (let i = gs.grenades.length - 1; i >= 0; i--) {
+    const g = gs.grenades[i];
+    g.fuse -= dt;
+    if (g.airZ > 0 || g.airVz !== 0) {
+      g.airVz -= 260 * dt;
+      g.airZ += g.airVz * dt;
+      if (g.airZ <= 0) {
+        g.airZ = 0;
+        g.airVz = Math.abs(g.airVz) > 25 ? -g.airVz * 0.42 : 0;
+        g.vx *= 0.6;
+        g.vy *= 0.6;
+      }
+    } else {
+      g.vx *= Math.exp(-5.5 * dt);
+      g.vy *= Math.exp(-5.5 * dt);
+    }
+
+    const nx = g.x + g.vx * dt;
+    if (!world.collidesCircle(nx, g.y, 3)) g.x = nx;
+    else g.vx = -g.vx * 0.5;
+    const ny = g.y + g.vy * dt;
+    if (!world.collidesCircle(g.x, ny, 3)) g.y = ny;
+    else g.vy = -g.vy * 0.5;
+
+    if (g.fuse <= 0) {
+      detonateGrenade(g);
+      gs.grenades.splice(i, 1);
+    }
+  }
+
+  // Delivery Mission Check (driving a non-wrecked vehicle OR arriving on foot!)
+  if (gs.dropoff && ((player.car && !player.car.wrecked) || (!player.car && player.airZ <= 0))) {
+    const px = player.car ? player.car.x : player.x;
+    const py = player.car ? player.car.y : player.y;
+    const dist = Math.hypot(px - gs.dropoff.x, py - gs.dropoff.y);
+    if (dist < 22) {
+      const baseValue = player.car
+        ? (CAR_SPECS[player.car.type] || CAR_SPECS.car_sedan_teal).value
+        : 400;
+      const bonus = gs.wantedLevel * 200;
+      const reward = baseValue + bonus;
+      gs.cash += reward;
+      gs.deliveries += 1;
+      player.hp = Math.min(player.maxHp, player.hp + 20);
+      sound.playCash();
+      showToast(`DELIVERED! +$${reward}`, PAL.gold, 2.6);
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2;
+        spawnParticle(gs.dropoff.x, gs.dropoff.y, Math.cos(a) * 50, Math.sin(a) * 50, k % 2 ? PAL.cyanGl : PAL.gold, 0.55, 2);
+      }
+      gs.dropoff = pickDropoff(world, gs.dropoff);
+    }
+  }
+
+  // GTA Red Zone Escape Timer & Police Arrest (BUSTED) Check
+  if (gs.wantedLevel > 0 && gs.wantedZone) {
+    // 1. Escape timer: ONLY advances when OUTSIDE the red zone AND unseen by police!
+    if (!gs.inRedZone && !gs.spottedByCop) {
+      gs.wantedEscapeTimer += dt;
+      if (gs.wantedEscapeTimer >= RED_ZONE_ESCAPE_SEC) {
+        gs.wantedLevel = 0;
+        gs.wantedZone = null;
+        gs.wantedEscapeTimer = 0;
+        gs.wantedDecay = 0;
+        gs.arrestProgress = 0;
+        showToast("ESCAPED RED ZONE! CLEAR!", PAL.cyan, 2.6);
+      }
+    } else {
+      gs.wantedEscapeTimer = Math.max(0, gs.wantedEscapeTimer - dt * 2.0);
+    }
+    gs.wantedDecay = gs.wantedEscapeTimer / RED_ZONE_ESCAPE_SEC;
+
+    // 2. Arrest check: cop right next to player on foot, or player's car is stopped/wrecked
+    let beingBusted = false;
+    const playerSpeed = player.car ? Math.hypot(player.car.vx, player.car.vy) : 0;
+    const vulnerable = !player.car || player.car.wrecked || playerSpeed < 24;
+    if (vulnerable) {
+      for (const c of cars) {
+        if (c.role === "police" && !c.wrecked && (!c.isPatrol || c.patrolState === "chase")) {
+          const d = Math.hypot(c.x - player.x, c.y - player.y);
+          if (d < (player.car ? 30 : 26)) {
+            beingBusted = true;
+            break;
+          }
+        }
+      }
+      if (!beingBusted) {
+        for (const cop of gs.patrolCops) {
+          if (cop.state === "chase" && Math.hypot(cop.x - player.x, cop.y - player.y) < 22) {
+            beingBusted = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (beingBusted) {
+      gs.arrestProgress = Math.min(1, gs.arrestProgress + dt / 2.2);
+      if (gs.arrestProgress >= 1) {
+        const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(200, Math.round(gs.cash * 0.3))) : 0;
+        gs.cash -= fine;
+        gs.busted = { timer: 2.8, fine };
+        sound.playBusted();
+        return;
+      }
+    } else {
+      gs.arrestProgress = Math.max(0, gs.arrestProgress - dt * 0.9);
+    }
+  } else {
+    gs.wantedDecay = 0;
+    gs.arrestProgress = 0;
+  }
+
+  // Keep civilian traffic flowing so the map never runs out of drivable cars
+  maintainTraffic();
+
+  // Update Skid Marks & Particles
+  for (let i = gs.skids.length - 1; i >= 0; i--) {
+    gs.skids[i].life -= dt;
+    if (gs.skids[i].life <= 0) gs.skids.splice(i, 1);
+  }
+  for (let i = gs.particles.length - 1; i >= 0; i--) {
+    const p = gs.particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) gs.particles.splice(i, 1);
+  }
+  for (let i = gs.explosions.length - 1; i >= 0; i--) {
+    gs.explosions[i].timer -= dt;
+    if (gs.explosions[i].timer <= 0) gs.explosions.splice(i, 1);
+  }
+
+  // Smooth Camera Follow
+  const leadX = player.car ? player.car.vx * 0.22 : 0;
+  const leadY = player.car ? player.car.vy * 0.22 : 0;
+  const targetCamX = Math.max(0, Math.min(WORLD_W - VIEW_W, player.x + leadX - VIEW_W * 0.5));
+  const targetCamY = Math.max(0, Math.min(WORLD_H - VIEW_H, player.y + leadY - VIEW_H * 0.5));
+  const camLerp = 1 - Math.exp(-7.5 * dt);
+  gs.camX += (targetCamX - gs.camX) * camLerp;
+  gs.camY += (targetCamY - gs.camY) * camLerp;
+
+  const spdRatio = player.car && !player.car.wrecked ? Math.hypot(player.car.vx, player.car.vy) / 140 : 0;
+  sound.updateContinuous(!!player.car && !player.car.wrecked, spdRatio, gs.wantedLevel, gs.time);
+
+  // Dynamic City Ambience (district traffic wash, crosswalk beeps, distant sirens / harbor foghorn)
+  const distInfo = world.getDistrict(player.x, player.y);
+  let nearbyCars = 0;
+  for (const c of cars) {
+    if (!c.wrecked && Math.hypot(c.x - player.x, c.y - player.y) < 220) nearbyCars++;
+  }
+  let nearbyPeds = 0;
+  for (const p of peds) {
+    if (p.downTimer <= 0 && Math.hypot(p.x - player.x, p.y - player.y) < 180) nearbyPeds++;
+  }
+  sound.updateAmbience(distInfo.id, nearbyCars, nearbyPeds);
+
+  // Subtle Taiwanese crosswalk green-light chirp when near a signaled intersection
+  gs.crosswalkBeepTimer -= dt;
+  if (gs.crosswalkBeepTimer <= 0) {
+    gs.crosswalkBeepTimer = 1.35;
+    let closestSigDist = Infinity;
+    for (const node of world.roadNodes) {
+      if (!node.hasSignal) continue;
+      const d = Math.hypot(node.x - player.x, node.y - player.y);
+      if (d < closestSigDist) closestSigDist = d;
+    }
+    if (closestSigDist < 85) {
+      sound.playCrosswalkBeep(Math.max(0.2, 1 - closestSigDist / 85));
+    }
+  }
+
+  // Occasional distant city ambience events (harbor foghorn or distant siren)
+  gs.ambientEventTimer -= dt;
+  if (gs.ambientEventTimer <= 0) {
+    gs.ambientEventTimer = 18 + Math.random() * 18;
+    if (distInfo.id === "harbor") {
+      sound.playFoghorn();
+    } else if (gs.wantedLevel === 0) {
+      if (Math.random() < 0.55) {
+        sound.playDistantSiren();
+      } else {
+        sound.playHorn(distInfo.id === "fengjia" ? "car_scooter" : "car_sedan_teal", 0.28, "ambience");
+      }
+    }
+  }
+}
+
+function render() {
+  const gs = gameState;
+  const { assets, world, player, cars, peds, dropoff } = gs;
+
+  const shakeX = gs.shake > 0 ? (Math.random() - 0.5) * gs.shake * 2 : 0;
+  const shakeY = gs.shake > 0 ? (Math.random() - 0.5) * gs.shake * 2 : 0;
+  const camX = Math.round(gs.camX + shakeX);
+  const camY = Math.round(gs.camY + shakeY);
+
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = PAL.ink;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // 1. Ground Tiles, Intersection Stop Lines & Service Pads (Hospital / Auto Repair)
+  world.drawTiles(ctx, assets, camX, camY, VIEW_W, VIEW_H);
+  world.drawTrafficStopLines(ctx, camX, camY, VIEW_W, VIEW_H);
+  world.drawServicePads(ctx, camX, camY, VIEW_W, VIEW_H, gs.time);
+
+  // 2. Tire Skid Marks
+  ctx.fillStyle = "rgba(13, 11, 26, 0.55)";
+  for (const s of gs.skids) {
+    const sx = Math.round(s.x - camX);
+    const sy = Math.round(s.y - camY);
+    if (sx >= -2 && sx <= VIEW_W + 2 && sy >= -2 && sy <= VIEW_H + 2) {
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+  }
+
+  // 2.4 Yellow Contraband Alert Ring (when visibly holding firearms or grenades on foot)
+  if (gs.carryingContraband && !gs.busted && !gs.wasted) {
+    const px = Math.round(player.x - camX);
+    const py = Math.round(player.y - camY);
+    const pulse = 0.55 + Math.sin(gs.time * 6) * 0.25;
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 212, 120, 0.07)";
+    ctx.beginPath();
+    ctx.arc(px, py, CONTRABAND_ALERT_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 212, 120, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(px, py, CONTRABAND_ALERT_RADIUS, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2.5 GTA Red Zone Boundary Ring on Ground
+  if (gs.wantedLevel > 0 && gs.wantedZone) {
+    const flash = Math.floor(gs.time * 6) % 2 === 0;
+    ctx.save();
+    ctx.strokeStyle = flash ? "rgba(242, 68, 114, 0.65)" : "rgba(59, 105, 184, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(Math.round(gs.wantedZone.x - camX), Math.round(gs.wantedZone.y - camY), gs.wantedZone.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2.6 Burning Car Blast-Radius Warning Rings & Scorch Marks
+  for (const c of cars) {
+    if (!c.wrecked) continue;
+    const cx = Math.round(c.x - camX);
+    const cy = Math.round(c.y - camY);
+    if (cx < -EXPLOSION_RADIUS || cx > VIEW_W + EXPLOSION_RADIUS || cy < -EXPLOSION_RADIUS || cy > VIEW_H + EXPLOSION_RADIUS) {
+      continue;
+    }
+    if (c.exploded) {
+      ctx.fillStyle = "rgba(13, 11, 26, 0.55)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (c.explodeTimer > 0) {
+      const rate = c.explodeTimer < 2 ? 14 : 6;
+      const flash = Math.floor(gs.time * rate) % 2 === 0;
+      ctx.save();
+      ctx.strokeStyle = flash ? "rgba(242, 68, 114, 0.65)" : "rgba(255, 212, 120, 0.45)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, EXPLOSION_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 3. Dropoff Zone Pulsing Ring
+  if (dropoff) {
+    const frame = Math.floor(gs.time * 4) % 2;
+    ctx.drawImage(
+      assets.sprites.dropoff_marker,
+      frame * 32,
+      0,
+      32,
+      32,
+      Math.round(dropoff.x - camX - 16),
+      Math.round(dropoff.y - camY - 16),
+      32,
+      32
+    );
+  }
+
+  const drawList = [];
+
+  const visibleStatic = world.queryStaticInRect(
+    camX - 64,
+    camY - 72,
+    camX + VIEW_W + 64,
+    camY + VIEW_H + 72
+  );
+  for (const obj of visibleStatic) {
+    drawList.push({
+      sortY: obj.sortY,
+      drawShadow: () => assets.stacks[obj.kind].drawShadow(ctx, obj.x - camX, obj.y - camY, obj.angle || 0, obj.shadowOx, obj.shadowOy),
+      drawBody: () => assets.stacks[obj.kind].draw(ctx, obj.x - camX, obj.y - camY, obj.angle || 0),
+    });
+  }
+
+  // Visible intersection traffic light poles (Y-sorted with cars & buildings)
+  const visibleSignals = [];
+  for (const node of world.roadNodes) {
+    if (!node.hasSignal) continue;
+    if (
+      node.x + node.halfW + 18 < camX ||
+      node.x - node.halfW - 18 > camX + VIEW_W ||
+      node.y + node.halfH + 26 < camY ||
+      node.y - node.halfH - 26 > camY + VIEW_H
+    ) {
+      continue;
+    }
+    const sigState = world.getSignalState(node, gs.time);
+    const poles = world.getTrafficLightPoles(node);
+    for (const pole of poles) {
+      const state = pole.axis === "ns" ? sigState.ns : sigState.ew;
+      visibleSignals.push({ x: pole.x, y: pole.y, state });
+      drawList.push({
+        sortY: pole.y + 1,
+        drawShadow: () => {
+          ctx.fillStyle = "rgba(13, 11, 26, 0.42)";
+          ctx.fillRect(Math.round(pole.x - camX - 1), Math.round(pole.y - camY - 1), 4, 2);
+        },
+        drawBody: () => drawTrafficLightPole(ctx, pole.x - camX, pole.y - camY, state),
+      });
+    }
+  }
+
+  for (const c of cars) {
+    if (c.x < camX - 40 || c.x > camX + VIEW_W + 40 || c.y < camY - 40 || c.y > camY + VIEW_H + 40) {
+      continue;
+    }
+    const carStack = assets.stacks[c.type] || assets.stacks.car_scooter || assets.stacks.car_sedan_teal;
+    if (!carStack) continue;
+    drawList.push({
+      sortY: c.y + 6,
+      drawShadow: () => carStack.drawShadow(ctx, c.x - camX, c.y - camY, c.angle, 2, 3),
+      drawBody: () => {
+        carStack.draw(ctx, c.x - camX, c.y - camY, c.angle);
+        if ((c.type === "car_scooter" || c.type === "car_police_scooter") && c.hasRider && !c.wrecked) {
+          const riderSheet = c === player.car
+            ? assets.sprites.player
+            : (assets.sprites[c.riderSprite] || assets.sprites.ped_a);
+          drawScooterRider(ctx, riderSheet, c.x - camX, c.y - camY, c.angle);
+        }
+      },
+    });
+  }
+
+  for (const p of peds) {
+    if (p.x < camX - 16 || p.x > camX + VIEW_W + 16 || p.y < camY - 16 || p.y > camY + VIEW_H + 16) {
+      continue;
+    }
+    drawList.push({
+      sortY: p.airZ > 0 ? p.y + 18 : (p.downTimer > 0 ? p.y - 12 : p.y),
+      drawShadow: null,
+      drawBody: () => drawCharacter(ctx, assets.sprites[p.sprite] || assets.sprites.ped_a, p.x - camX, p.y - camY, p.dir, p.anim, p.downTimer > 0, p.injured, p.airZ || 0, p.tumbleAngle || 0),
+    });
+  }
+
+  for (const cop of gs.patrolCops) {
+    if (cop.x < camX - 16 || cop.x > camX + VIEW_W + 16 || cop.y < camY - 16 || cop.y > camY + VIEW_H + 16) {
+      continue;
+    }
+    drawList.push({
+      sortY: cop.airZ > 0 ? cop.y + 18 : (cop.downTimer > 0 ? cop.y - 12 : cop.y),
+      drawShadow: null,
+      drawBody: () => drawCharacter(ctx, assets.sprites.police || assets.sprites.ped_a, cop.x - camX, cop.y - camY, cop.dir, cop.anim, cop.downTimer > 0, cop.injured, cop.airZ || 0, cop.tumbleAngle || 0),
+    });
+  }
+
+  if (gs.dealer) {
+    const d = gs.dealer;
+    if (d.x >= camX - 16 && d.x <= camX + VIEW_W + 16 && d.y >= camY - 16 && d.y <= camY + VIEW_H + 16) {
+      drawList.push({
+        sortY: d.airZ > 0 ? d.y + 18 : (d.downTimer > 0 ? d.y - 12 : d.y),
+        drawShadow: null,
+        drawBody: () => drawCharacter(ctx, assets.sprites.dealer || assets.sprites.ped_b, d.x - camX, d.y - camY, d.dir, d.anim, d.downTimer > 0, d.injured, d.airZ || 0, d.tumbleAngle || 0),
+      });
+    }
+  }
+
+  if (!player.car) {
+    drawList.push({
+      sortY: player.airZ > 0 ? player.y + 18 : (player.ragdollTimer > 0 ? player.y - 10 : player.y),
+      drawShadow: null,
+      drawBody: () => {
+        drawCharacter(ctx, assets.sprites.player, player.x - camX, player.y - camY, player.dir, player.anim, !!gs.wasted || player.ragdollTimer > 0, player.hp < 50, player.airZ || 0, player.tumbleAngle || 0);
+        if (!gs.wasted && player.ragdollTimer <= 0 && player.airZ <= 0) {
+          drawHeldWeapon(ctx, player.x - camX, player.y - camY, player.dir, player.weapon, player.swingTimer);
+        }
+      },
+    });
+  }
+
+  // 4. Ground Shadows Pass
+  for (const item of drawList) {
+    if (item.drawShadow) item.drawShadow();
+  }
+
+  // 5. Y-Sorted Whole-Stack Pass
+  drawList.sort((a, b) => a.sortY - b.sortY);
+  for (const item of drawList) {
+    item.drawBody();
+  }
+
+  // 6. Car Headlights, Police Strobes, Traffic Light Glows & Red-Light Camera Flash
+  for (const c of cars) {
+    if (c.x < camX - 48 || c.x > camX + VIEW_W + 48 || c.y < camY - 48 || c.y > camY + VIEW_H + 48) {
+      continue;
+    }
+    drawCarLights(ctx, c, camX, camY, gs.time);
+  }
+  for (const sig of visibleSignals) {
+    drawTrafficLightGlow(ctx, sig.x - camX, sig.y - camY, sig.state);
+  }
+  // Police HQ flashing roof beacons
+  if (world.policeStation) {
+    const phase = Math.floor(gs.time * (gs.wantedLevel > 0 ? 10 : 3)) % 2;
+    world.policeStation.beacons.forEach((b, idx) => {
+      const bx = Math.round(b.x - camX);
+      const by = Math.round(b.y - camY);
+      if (bx < -16 || bx > VIEW_W + 16 || by < -16 || by > VIEW_H + 16) return;
+      const isRed = (phase + idx) % 2 === 0;
+      ctx.save();
+      ctx.fillStyle = isRed ? "rgba(242, 68, 114, 0.38)" : "rgba(59, 105, 184, 0.42)";
+      ctx.beginPath();
+      ctx.arc(bx, by, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isRed ? PAL.magenta : PAL.skyRef;
+      ctx.fillRect(bx - 1, by - 1, 3, 2);
+      ctx.restore();
+    });
+  }
+  if (gs.cameraFlashWorld && gs.cameraFlashWorld.timer > 0) {
+    const fx = Math.round(gs.cameraFlashWorld.x - camX);
+    const fy = Math.round(gs.cameraFlashWorld.y - camY);
+    const alpha = Math.min(1, gs.cameraFlashWorld.timer / 0.25);
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.85})`;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(fx - 2, fy - 2, 5, 5);
+    ctx.restore();
+  }
+
+  // 7. Particles, Explosion Shockwaves & Burning Car Countdown Labels
+  for (const ex of gs.explosions) {
+    const prog = 1 - ex.timer / ex.maxTimer;
+    const exX = Math.round(ex.x - camX);
+    const exY = Math.round(ex.y - camY);
+    const curR = Math.max(4, ex.radius * prog);
+    const alpha = Math.max(0, 1 - prog);
+    ctx.save();
+    // Expanding shockwave ring
+    ctx.strokeStyle = `rgba(255, 212, 120, ${(alpha * 0.9).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(exX, exY, curR, 0, Math.PI * 2);
+    ctx.stroke();
+    // Inner fireball flash
+    if (prog < 0.65) {
+      const fireR = ex.radius * 0.55 * (1 - prog * 0.4);
+      ctx.fillStyle = `rgba(242, 68, 114, ${((0.65 - prog) * 0.9).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(exX, exY, fireR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 240, 180, ${((0.65 - prog) * 1.1).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(exX, exY, fireR * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  for (const p of gs.particles) {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
+  }
+
+  // Melee punch/bat swing arc VFX
+  if (!player.car && player.swingTimer > 0) {
+    const px = Math.round(player.x - camX);
+    const py = Math.round(player.y - 5 - camY);
+    const r = player.swingWeapon === "bat" ? 16 : 11;
+    ctx.save();
+    ctx.strokeStyle = player.swingWeapon === "bat" ? PAL.gold : PAL.cream;
+    ctx.lineWidth = player.swingWeapon === "bat" ? 2 : 1;
+    ctx.beginPath();
+    ctx.arc(px, py, r, player.swingAngle - 0.75, player.swingAngle + 0.75);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Bullet tracers
+  ctx.strokeStyle = PAL.gold;
+  ctx.lineWidth = 1;
+  for (const b of gs.bullets) {
+    ctx.beginPath();
+    ctx.moveTo(Math.round(b.prevX - camX), Math.round(b.prevY - camY));
+    ctx.lineTo(Math.round(b.x - camX), Math.round(b.y - camY));
+    ctx.stroke();
+    ctx.fillStyle = PAL.cream;
+    ctx.fillRect(Math.round(b.x - camX), Math.round(b.y - camY), 2, 2);
+  }
+
+  // Thrown grenades (ground shadow + arcing body + blinking fuse)
+  for (const g of gs.grenades) {
+    const gx = Math.round(g.x - camX);
+    const gy = Math.round(g.y - camY);
+    ctx.fillStyle = "rgba(13, 11, 26, 0.45)";
+    ctx.fillRect(gx - 2, gy - 1, 4, 2);
+    const gAirY = Math.round(gy - g.airZ - 2);
+    ctx.fillStyle = PAL.tealDk;
+    ctx.fillRect(gx - 2, gAirY - 2, 4, 4);
+    ctx.fillStyle = Math.floor(gs.time * 14) % 2 === 0 ? PAL.magenta : PAL.gold;
+    ctx.fillRect(gx - 1, gAirY - 3, 2, 1);
+  }
+
+  // Overhead "BLACK MKT" badge above dealer when nearby & alive
+  if (gs.dealer && gs.dealer.downTimer <= 0) {
+    const dx = Math.round(gs.dealer.x - camX);
+    const dy = Math.round(gs.dealer.y - 20 - camY);
+    if (dx >= -24 && dx <= VIEW_W + 24 && dy >= -12 && dy <= VIEW_H + 12) {
+      const tag = "BLACK MKT";
+      const tw = measurePixelText(tag, 1);
+      ctx.fillStyle = "rgba(13, 11, 26, 0.84)";
+      ctx.fillRect(dx - Math.round(tw * 0.5) - 2, dy - 2, tw + 4, 8);
+      ctx.strokeStyle = PAL.magenta;
+      ctx.strokeRect(dx - Math.round(tw * 0.5) - 1.5, dy - 1.5, tw + 3, 7);
+      drawPixelText(ctx, tag, dx - Math.round(tw * 0.5), dy, PAL.magenta, 1);
+    }
+  }
+
+  for (const c of cars) {
+    if (!c.wrecked || c.exploded || !(c.explodeTimer > 0)) continue;
+    const cx = Math.round(c.x - camX);
+    const cy = Math.round(c.y - camY - 20);
+    if (cx < -20 || cx > VIEW_W + 20 || cy < -16 || cy > VIEW_H + 16) continue;
+    const sec = Math.ceil(c.explodeTimer);
+    const label = `${sec}S!`;
+    const tw = measurePixelText(label, 1);
+    ctx.fillStyle = "rgba(13, 11, 26, 0.85)";
+    ctx.fillRect(cx - Math.round(tw * 0.5) - 2, cy - 2, tw + 4, 9);
+    drawPixelText(ctx, label, cx - Math.round(tw * 0.5), cy, sec <= 2 ? PAL.magenta : PAL.gold, 1);
+  }
+
+  // Patrol alert "!" overhead indicators when spotting a crime
+  for (const c of cars) {
+    if (!(c.alertTimer > 0)) continue;
+    const ax = Math.round(c.x - camX);
+    const ay = Math.round(c.y - camY - 19);
+    if (ax < -10 || ax > VIEW_W + 10 || ay < -10 || ay > VIEW_H + 10) continue;
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(ax - 3, ay - 2, 7, 9);
+    drawPixelText(ctx, "!", ax - 1, ay, PAL.magenta, 1);
+  }
+  for (const cop of gs.patrolCops) {
+    if (!(cop.alertTimer > 0)) continue;
+    const ax = Math.round(cop.x - camX);
+    const ay = Math.round(cop.y - camY - 21);
+    if (ax < -10 || ax > VIEW_W + 10 || ay < -10 || ay > VIEW_H + 10) continue;
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(ax - 3, ay - 2, 7, 9);
+    drawPixelText(ctx, "!", ax - 1, ay, PAL.magenta, 1);
+  }
+
+  // 7.5 In-World Floating Landmark Signposts
+  for (const lm of world.landmarks) {
+    const lx = Math.round(lm.x - camX);
+    const ly = Math.round(lm.y + (lm.offsetY || -24) - camY);
+    if (lx < -50 || lx > VIEW_W + 50 || ly < -16 || ly > VIEW_H + 16) continue;
+    const tw = measurePixelText(lm.name, 1);
+    const bx = Math.round(lx - tw * 0.5) - 3;
+    const by = ly - 4;
+    const col = lm.landmarkType === "police" || lm.isPolice
+      ? PAL.skyRef
+      : lm.landmarkType === "hospital"
+      ? PAL.magenta
+      : lm.landmarkType === "repair"
+      ? PAL.orange
+      : PAL.gold;
+    ctx.fillStyle = "rgba(13, 11, 26, 0.80)";
+    ctx.fillRect(bx, by, tw + 6, 9);
+    ctx.strokeStyle = col;
+    ctx.strokeRect(bx + 0.5, by + 0.5, tw + 5, 8);
+    drawPixelText(ctx, lm.name, bx + 3, by + 2, col, 1);
+  }
+
+  // 8. Subtle Sunset-Harbor Dusk Color Grade
+  const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  grad.addColorStop(0, "rgba(242, 68, 114, 0.05)");
+  grad.addColorStop(1, "rgba(13, 11, 26, 0.10)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // 9. HUD
+  drawHud(ctx, gs, assets, VIEW_W, VIEW_H);
+}
+
+ctx.fillStyle = PAL.ink;
+ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+drawPixelText(ctx, "LOADING TAICHUNG CITY...", Math.round((VIEW_W - measurePixelText("LOADING TAICHUNG CITY...")) / 2), 86, PAL.cyan, 1);
+
+loadAllAssets()
+  .then((assets) => {
+    initGame(assets);
+    let last = performance.now();
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const rawDt = (now - last) / 1000;
+      last = now;
+      const dt = Math.min(0.05, Math.max(0.001, rawDt));
+      gameState.fps = gameState.fps * 0.9 + (1 / Math.max(0.001, rawDt)) * 0.1;
+      try {
+        update(dt);
+        render();
+      } catch (err) {
+        console.error("Frame error:", err);
+      }
+    }
+    requestAnimationFrame(frame);
+  })
+  .catch((err) => {
+    console.error(err);
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    drawPixelText(ctx, "ASSET LOAD ERROR - CHECK CONSOLE", 20, 86, PAL.magenta, 1);
+  });
