@@ -2991,19 +2991,8 @@ function render() {
 }
 
 // --- Mobile / Touch Landscape Controller Wiring ---
-const TOUCH_ICONS = {
-  atk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
-  gas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 14 12 9 17 14"/><polyline points="7 20 12 15 17 20"/><line x1="12" y1="4" x2="12" y2="5"/></svg>',
-  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
-  car: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
-  wpn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
-  horn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
-  fullEnter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
-  fullExit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
-};
-
 const touchDom = {
+  stickZone: document.getElementById("touch-stick-zone"),
   stick: document.getElementById("touch-stick"),
   knob: document.getElementById("touch-knob"),
   atk: document.getElementById("btn-atk"),
@@ -3034,27 +3023,27 @@ function syncTouchUi(gs) {
   lastTouchUiSig = sig;
 
   if (inMenu) {
-    touchDom.atk.innerHTML = TOUCH_ICONS.ok;
+    touchDom.atk.textContent = "OK";
     touchDom.atk.classList.remove("gas-mode");
     touchDom.atk.classList.add("ok-mode");
   } else if (inCar) {
-    touchDom.atk.innerHTML = TOUCH_ICONS.gas;
+    touchDom.atk.textContent = "GAS";
     touchDom.atk.classList.add("gas-mode");
     touchDom.atk.classList.remove("ok-mode");
   } else {
-    touchDom.atk.innerHTML = TOUCH_ICONS.atk;
+    touchDom.atk.textContent = "ATK";
     touchDom.atk.classList.remove("gas-mode");
     touchDom.atk.classList.remove("ok-mode");
   }
 
-  touchDom.car.innerHTML = inOverlay ? TOUCH_ICONS.back : TOUCH_ICONS.car;
-  touchDom.wpn.innerHTML = inCar ? TOUCH_ICONS.horn : TOUCH_ICONS.wpn;
+  touchDom.car.textContent = inOverlay ? "BACK" : "CAR";
+  touchDom.wpn.textContent = inCar ? "HORN" : "WPN";
   touchDom.use.classList.toggle("highlight", hasPrompt);
   touchDom.map.classList.toggle("active", !!showFullMap);
   touchDom.set.classList.toggle("active", !!gs.settingsMenuOpen);
   touchDom.cheat.classList.toggle("active", !!gs.cheatMenuOpen);
   if (touchDom.full) {
-    touchDom.full.innerHTML = isFull ? TOUCH_ICONS.fullExit : TOUCH_ICONS.fullEnter;
+    touchDom.full.textContent = isFull ? "EXIT" : "FULL";
     touchDom.full.classList.toggle("active", isFull);
   }
 }
@@ -3116,28 +3105,29 @@ function setupTouchControls() {
     }
   };
 
-  touchDom.stick.addEventListener("pointerdown", (e) => {
+  const stickTarget = touchDom.stickZone || touchDom.stick;
+  stickTarget.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
     if (stickPtrId !== null) return;
     stickPtrId = e.pointerId;
-    try { touchDom.stick.setPointerCapture(e.pointerId); } catch (_) {}
     const rect = touchDom.stick.getBoundingClientRect();
     stickOriginX = rect.left + rect.width * 0.5;
     stickOriginY = rect.top + rect.height * 0.5;
     updateStickFromPoint(e.clientX, e.clientY);
   });
-  touchDom.stick.addEventListener("pointermove", (e) => {
+  // Track move/release on window so dragging far outside the joystick ring never drops control
+  window.addEventListener("pointermove", (e) => {
     if (e.pointerId !== stickPtrId) return;
     e.preventDefault();
     updateStickFromPoint(e.clientX, e.clientY);
-  });
-  touchDom.stick.addEventListener("pointerup", (e) => {
+  }, { passive: false });
+  window.addEventListener("pointerup", (e) => {
     if (e.pointerId !== stickPtrId) return;
     e.preventDefault();
     resetStick();
-  });
-  touchDom.stick.addEventListener("pointercancel", (e) => {
+  }, { passive: false });
+  window.addEventListener("pointercancel", (e) => {
     if (e.pointerId !== stickPtrId) return;
     resetStick();
   });
