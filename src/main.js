@@ -37,6 +37,9 @@ let VIEW_H = 180;
 const COP_SIGHT_RANGE = 115;
 const RED_ZONE_ESCAPE_SEC = 6.0;
 const MIN_DRIVABLE_CIV_CARS = 18;
+const RIOT_DRIVABLE_CIV_CARS = 32;
+const BASE_PED_COUNT = 20;
+const RIOT_PED_COUNT = 44;
 const TRAFFIC_DESPAWN_DIST = 480;
 const RED_LIGHT_FINE = 200;
 const WRECK_EXPLODE_SEC = 5.0;
@@ -394,6 +397,12 @@ function triggerCheatItem(idx) {
   } else if (idx === 3) {
     gs.cheats.riotMode = !gs.cheats.riotMode;
     if (gs.cheats.riotMode) {
+      // Flood nearby sidewalks with extra armed rioters (Fengjia hot-zone crowd density)
+      const extraNeeded = Math.max(0, RIOT_PED_COUNT - gs.peds.length);
+      if (extraNeeded > 0) {
+        const extra = spawnPedestrians(world, player.x, player.y, extraNeeded);
+        for (const ep of extra) gs.peds.push(ep);
+      }
       for (const p of gs.peds) {
         p.riotWeapon = pickRiotWeapon();
         p.riotCooldown = 0.25 + Math.random() * 0.9;
@@ -406,6 +415,17 @@ function triggerCheatItem(idx) {
         p.riotWeapon = null;
         p.swingTimer = 0;
         if (p.downTimer <= 0) p.state = "walk";
+      }
+      // Trim excess far-away riot pedestrians back to normal density
+      while (gs.peds.length > BASE_PED_COUNT) {
+        let farIdx = -1;
+        let maxD = -1;
+        for (let i = 0; i < gs.peds.length; i++) {
+          const d = Math.hypot(gs.peds[i].x - player.x, gs.peds[i].y - player.y);
+          if (d > maxD) { maxD = d; farIdx = i; }
+        }
+        if (farIdx === -1) break;
+        gs.peds.splice(farIdx, 1);
       }
       showToast("RIOT MODE OFF", PAL.concMd, 1.8);
     }
@@ -680,31 +700,47 @@ function maintainTraffic() {
     ensurePoliceCount();
   }
 
-  const drivableCiv = gs.cars.filter((c) => !c.wrecked && c.role !== "police").length;
-  if (drivableCiv >= MIN_DRIVABLE_CIV_CARS) return;
+  // Maintain Riot Mode crowd density (more pedestrians & bustling Fengjia-style traffic)
+  const isRiot = !!(gs.cheats && gs.cheats.riotMode);
+  if (isRiot && gs.peds.length < RIOT_PED_COUNT) {
+    const addCount = Math.min(4, RIOT_PED_COUNT - gs.peds.length);
+    const extra = spawnPedestrians(world, player.x, player.y, addCount);
+    for (const ep of extra) {
+      ep.riotWeapon = pickRiotWeapon();
+      ep.riotCooldown = 0.25 + Math.random() * 0.8;
+      ep.swingTimer = 0;
+      gs.peds.push(ep);
+    }
+  }
 
-  // Spawn a fresh district-appropriate vehicle at an off-screen intersection around the player
+  const targetCivCars = isRiot ? RIOT_DRIVABLE_CIV_CARS : MIN_DRIVABLE_CIV_CARS;
+  const drivableCiv = gs.cars.filter((c) => !c.wrecked && c.role !== "police").length;
+  if (drivableCiv >= targetCivCars) return;
+
+  // Spawn fresh vehicle(s) at off-screen intersections around the player (faster fill in Riot Mode)
   const candidates = world.roadNodes.filter((n) => {
     const d = Math.hypot(n.x - player.x, n.y - player.y);
-    return d >= 195 && d <= 380 && n.neighbors.length > 0;
+    return d >= (isRiot ? 165 : 195) && d <= 380 && n.neighbors.length > 0;
   });
   if (candidates.length === 0) return;
 
-  for (let tries = 0; tries < 10; tries++) {
+  const spawnBudget = isRiot ? Math.min(3, targetCivCars - drivableCiv) : 1;
+  let spawnedCount = 0;
+  for (let tries = 0; tries < 14 && spawnedCount < spawnBudget; tries++) {
     const node = candidates[Math.floor(Math.random() * candidates.length)];
     const edge = node.neighbors[Math.floor(Math.random() * node.neighbors.length)];
     const pt = world.getLanePoint(node, edge.dir);
-    if (gs.cars.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 34)) continue;
+    if (gs.cars.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < (isRiot ? 28 : 34))) continue;
 
     const dist = world.getDistrict(pt.x, pt.y);
-    const type = pickDistrictCarType(dist.id);
+    const type = isRiot && Math.random() < 0.55 ? pickDistrictCarType("fengjia") : pickDistrictCarType(dist.id);
     const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
     const car = createCar(type, pt.x, pt.y, angles[edge.dir], "npc");
     car.nodeId = node.id;
     car.dir = edge.dir;
     pickNextTrafficTarget(car, world);
     gs.cars.push(car);
-    break;
+    spawnedCount++;
   }
 }
 
@@ -813,7 +849,8 @@ function ejectDriverFromCar(car, mode = "hijack") {
     airVz: 0,
     tumbleAngle: 0,
   });
-  if (gs.peds.length > 30) {
+  const maxPedsCap = (gs.cheats && gs.cheats.riotMode) ? RIOT_PED_COUNT + 10 : 30;
+  if (gs.peds.length > maxPedsCap) {
     const farIdx = gs.peds.findIndex((p) => p.airZ <= 0 && Math.hypot(p.x - gs.player.x, p.y - gs.player.y) > 220);
     if (farIdx !== -1) gs.peds.splice(farIdx, 1);
   }
@@ -1449,7 +1486,8 @@ function ejectNpcFromScooter(scooter, launchVx, launchVy, impactSpd, byPlayer = 
     airVz: Math.min(110, 68 + impactSpd * 0.42),
     tumbleAngle: 0,
   });
-  if (gs.peds.length > 28) {
+  const maxPedsCap = (gs.cheats && gs.cheats.riotMode) ? RIOT_PED_COUNT + 10 : 28;
+  if (gs.peds.length > maxPedsCap) {
     const farIdx = gs.peds.findIndex((p) => p.airZ <= 0 && Math.hypot(p.x - gs.player.x, p.y - gs.player.y) > 220);
     if (farIdx !== -1) gs.peds.splice(farIdx, 1);
   }
