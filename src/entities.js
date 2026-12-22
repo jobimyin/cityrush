@@ -25,11 +25,11 @@ const SCOOTER_RIDER_SPRITES = ["ped_a", "ped_b", "ped_bald", "ped_woman"];
 const ELDER_RIDER_SPRITES = ["ped_oldman", "ped_oldwoman"];
 
 const DISTRICT_TRAFFIC_POOLS = {
-  boulevard: ["car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_bus", "car_bus", "car_taxi", "car_taxi", "car_sports", "car_sedan_teal"],
-  fengjia:   ["car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_mobility", "car_taxi", "car_sedan_orange", "car_sedan_cream"],
-  seventh:   ["car_scooter", "car_scooter", "car_mobility", "car_sports", "car_sports", "car_taxi", "car_sedan_teal", "car_sedan_cream", "car_bus"],
+  boulevard: ["car_scooter", "car_scooter", "car_scooter", "car_bus", "car_bus", "car_taxi", "car_taxi", "car_sports", "car_sedan_teal"],
+  fengjia:   ["car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_scooter", "car_taxi", "car_sedan_orange", "car_sedan_cream"],
+  seventh:   ["car_scooter", "car_scooter", "car_sports", "car_sports", "car_taxi", "car_sedan_teal", "car_sedan_cream", "car_bus"],
   harbor:    ["car_scooter", "car_scooter", "car_sedan_orange", "car_sedan_teal", "car_bus", "car_taxi"],
-  default:   ["car_scooter", "car_scooter", "car_scooter", "car_mobility", "car_mobility", "car_taxi", "car_sedan_teal", "car_sedan_orange", "car_sedan_cream", "car_bus", "car_sports"],
+  default:   ["car_scooter", "car_scooter", "car_scooter", "car_taxi", "car_sedan_teal", "car_sedan_orange", "car_sedan_cream", "car_bus", "car_sports"],
 };
 
 export function pickDistrictCarType(districtId) {

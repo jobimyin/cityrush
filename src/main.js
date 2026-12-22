@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261234";
+} from "./entities.js?v=20261235";
 import { drawHud } from "./hud.js?v=20261231";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -44,6 +44,7 @@ const EXPLOSION_RADIUS = 58;
 const PATROL_CAR_COUNT = 1;
 const PATROL_SCOOTER_COUNT = 1;
 const PATROL_COP_COUNT = 2;
+const MOBILITY_SCOOTER_COUNT = 1;
 const PATROL_DESPAWN_DIST = 820;
 const PATROL_CRIME_SIGHT = 110;
 const CONTRABAND_ALERT_RADIUS = 68;
@@ -608,7 +609,7 @@ function maintainTraffic() {
     const c = gs.cars[i];
     if (c === player.car) continue;
     if (c.role === "police" && (!c.isPatrol || c.patrolState === "chase")) continue;
-    const despawnDist = c.isPatrol ? PATROL_DESPAWN_DIST : TRAFFIC_DESPAWN_DIST;
+    const despawnDist = (c.isPatrol || c.type === "car_mobility") ? PATROL_DESPAWN_DIST : TRAFFIC_DESPAWN_DIST;
     if (Math.hypot(c.x - player.x, c.y - player.y) > despawnDist) {
       gs.cars.splice(i, 1);
     }
@@ -626,6 +627,31 @@ function maintainTraffic() {
     if (patrolScooters < PATROL_SCOOTER_COUNT) {
       const ps = spawnPatrolVehicle(world, player.x, player.y, "car_police_scooter", gs.cars);
       if (ps) gs.cars.push(ps);
+    }
+  }
+
+  // Keep rare Mobility Scooter (elderly rider) capped to MOBILITY_SCOOTER_COUNT (same rarity as patrol car)
+  const mobilityCount = gs.cars.filter((c) => c.type === "car_mobility" && !c.wrecked).length;
+  if (mobilityCount < MOBILITY_SCOOTER_COUNT) {
+    const mobNodes = world.roadNodes.filter((n) => {
+      const d = Math.hypot(n.x - player.x, n.y - player.y);
+      return d >= 220 && d <= 480 && n.neighbors.length > 0;
+    });
+    for (let tries = 0; tries < 8 && mobNodes.length > 0; tries++) {
+      const node = mobNodes[Math.floor(Math.random() * mobNodes.length)];
+      const edge = node.neighbors[Math.floor(Math.random() * node.neighbors.length)];
+      const pt = world.getLanePoint(node, edge.dir);
+      if (gs.cars.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 36)) continue;
+      const angles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+      const mob = createCar("car_mobility", pt.x, pt.y, angles[edge.dir], "npc");
+      mob.nodeId = edge.to;
+      mob.dir = edge.dir;
+      const nextNode = world.roadNodes[edge.to];
+      const targetPt = world.getLanePoint(nextNode, edge.dir);
+      mob.targetX = targetPt.x;
+      mob.targetY = targetPt.y;
+      gs.cars.push(mob);
+      break;
     }
   }
 
