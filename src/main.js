@@ -28,7 +28,7 @@ import {
   drawTrafficLightPole,
   drawTrafficLightGlow,
 } from "./entities.js?v=20261236";
-import { drawHud } from "./hud.js?v=20261231";
+import { drawHud } from "./hud.js?v=20261240";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -57,8 +57,13 @@ const CHEAT_SPAWN_LIST = [
   { type: "car_mobility", label: "MOBILITY" },
 ];
 const CHEAT_TP_LIST = ["MISSION", "BLACK MKT", "HOSPITAL", "REPAIR"];
-const CHEAT_MENU_COUNT = 11;
+const CHEAT_MENU_COUNT = 12;
 const SETTINGS_MENU_COUNT = 5;
+const RIOT_WEAPON_POOL = ["fist", "bat", "bat", "pistol", "pistol", "smg", "grenade"];
+
+function pickRiotWeapon() {
+  return RIOT_WEAPON_POOL[Math.floor(Math.random() * RIOT_WEAPON_POOL.length)];
+}
 
 function isOpenRiderVehicle(type) {
   return type === "car_scooter" || type === "car_police_scooter" || type === "car_mobility";
@@ -158,15 +163,15 @@ function handleMenuNav(dir) {
     if (dir === "up") gameState.cheatMenuIdx = (gameState.cheatMenuIdx - 1 + CHEAT_MENU_COUNT) % CHEAT_MENU_COUNT;
     else if (dir === "down") gameState.cheatMenuIdx = (gameState.cheatMenuIdx + 1) % CHEAT_MENU_COUNT;
     else if (dir === "left") {
-      if (gameState.cheatMenuIdx === 7) {
+      if (gameState.cheatMenuIdx === 8) {
         gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx - 1 + CHEAT_SPAWN_LIST.length) % CHEAT_SPAWN_LIST.length;
-      } else if (gameState.cheatMenuIdx === 8) {
+      } else if (gameState.cheatMenuIdx === 9) {
         gameState.cheatTpIdx = (gameState.cheatTpIdx - 1 + CHEAT_TP_LIST.length) % CHEAT_TP_LIST.length;
       }
     } else if (dir === "right") {
-      if (gameState.cheatMenuIdx === 7) {
+      if (gameState.cheatMenuIdx === 8) {
         gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx + 1) % CHEAT_SPAWN_LIST.length;
-      } else if (gameState.cheatMenuIdx === 8) {
+      } else if (gameState.cheatMenuIdx === 9) {
         gameState.cheatTpIdx = (gameState.cheatTpIdx + 1) % CHEAT_TP_LIST.length;
       }
     }
@@ -387,10 +392,28 @@ function triggerCheatItem(idx) {
     gs.cheats.infAmmo = !gs.cheats.infAmmo;
     showToast(`INF AMMO ${gs.cheats.infAmmo ? "ON" : "OFF"}`, gs.cheats.infAmmo ? PAL.cyan : PAL.concMd, 1.8);
   } else if (idx === 3) {
+    gs.cheats.riotMode = !gs.cheats.riotMode;
+    if (gs.cheats.riotMode) {
+      for (const p of gs.peds) {
+        p.riotWeapon = pickRiotWeapon();
+        p.riotCooldown = 0.25 + Math.random() * 0.9;
+        p.swingTimer = 0;
+      }
+      sound.playWhistle();
+      showToast("RIOT MODE ON! CHAOS!", PAL.magenta, 2.2);
+    } else {
+      for (const p of gs.peds) {
+        p.riotWeapon = null;
+        p.swingTimer = 0;
+        if (p.downTimer <= 0) p.state = "walk";
+      }
+      showToast("RIOT MODE OFF", PAL.concMd, 1.8);
+    }
+  } else if (idx === 4) {
     clearWantedLevel();
     sound.playHeal();
     showToast("CHEAT: WANTED CLEARED!", PAL.cyan, 2.0);
-  } else if (idx === 4) {
+  } else if (idx === 5) {
     player.hp = player.maxHp;
     player.hurtTimer = 0;
     const car = player.car || gs.nearCar;
@@ -403,11 +426,11 @@ function triggerCheatItem(idx) {
     }
     sound.playRepair();
     showToast("CHEAT: FULL HP + REPAIRED!", PAL.gold, 2.0);
-  } else if (idx === 5) {
+  } else if (idx === 6) {
     gs.cash += 10000;
     sound.playCash();
     showToast("CHEAT: +$10000 CASH!", PAL.gold, 2.0);
-  } else if (idx === 6) {
+  } else if (idx === 7) {
     player.ownedWeapons.bat = true;
     player.ownedWeapons.pistol = true;
     player.ownedWeapons.smg = true;
@@ -417,7 +440,7 @@ function triggerCheatItem(idx) {
     player.ammo.grenade = Math.max(player.ammo.grenade, 15);
     sound.playCash();
     showToast("CHEAT: ALL WEAPONS + AMMO!", PAL.gold, 2.2);
-  } else if (idx === 7) {
+  } else if (idx === 8) {
     const pick = CHEAT_SPAWN_LIST[gs.cheatSpawnIdx] || CHEAT_SPAWN_LIST[0];
     const offsets = [
       { x: 28, y: 0 },
@@ -441,7 +464,7 @@ function triggerCheatItem(idx) {
     cars.push(spawned);
     sound.playDoor();
     showToast(`CHEAT: SPAWNED ${pick.label}!`, PAL.cyan, 2.0);
-  } else if (idx === 8) {
+  } else if (idx === 9) {
     const targetName = CHEAT_TP_LIST[gs.cheatTpIdx] || "MISSION";
     let tx = player.x;
     let ty = player.y;
@@ -471,7 +494,7 @@ function triggerCheatItem(idx) {
     gs.cheatMenuOpen = false;
     sound.playHeal();
     showToast(`CHEAT: TELEPORTED TO ${targetName}!`, PAL.cyan, 2.0);
-  } else if (idx === 9) {
+  } else if (idx === 10) {
     gs.cheats.noWanted = false;
     gs.wantedLevel = 3;
     gs.wantedEscapeTimer = 0;
@@ -479,7 +502,7 @@ function triggerCheatItem(idx) {
     ensurePoliceCount();
     sound.playWhistle();
     showToast("CHEAT: MAX WANTED 3 STARS!", PAL.magenta, 2.2);
-  } else if (idx === 10) {
+  } else if (idx === 11) {
     let count = 0;
     for (const c of cars) {
       if (c === player.car || c.exploded) continue;
@@ -919,7 +942,8 @@ function detonateCar(car) {
   }
 
   // 3. Blast damage to player (inside exploding car, in another car, or on foot)
-  if (!gs.wasted && !gs.busted && !(gs.cheats && gs.cheats.godMode)) {
+  if (!gs.wasted && !gs.busted) {
+    const isGod = !!(gs.cheats && gs.cheats.godMode);
     if (player.car === car) {
       // Player failed to bail out in time -> blasted out of the car!
       car.role = "parked";
@@ -934,7 +958,7 @@ function detonateCar(car) {
       player.airVz = 95;
       player.ragdollTimer = 0.85;
       player.hurtTimer = 1.2;
-      const dmg = 80;
+      const dmg = isGod ? 0 : 80;
       player.hp = Math.max(0, player.hp - dmg);
       sound.playHurt();
       if (player.hp <= 0) {
@@ -942,12 +966,12 @@ function detonateCar(car) {
         gs.cash -= fine;
         gs.wasted = { timer: 2.8, fine };
         sound.playBusted();
-      } else {
+      } else if (!isGod) {
         showToast(`BLASTED! -${dmg} HP`, PAL.magenta, 2.2);
       }
     } else if (distToPlayer < EXPLOSION_RADIUS) {
       const falloff = 1 - (distToPlayer / EXPLOSION_RADIUS) * 0.65;
-      const dmg = Math.round((player.car ? 28 : 70) * falloff);
+      const dmg = isGod ? 0 : Math.round((player.car ? 28 : 70) * falloff);
       player.hp = Math.max(0, player.hp - dmg);
       player.hurtTimer = 1.0;
       if (!player.car) {
@@ -965,7 +989,7 @@ function detonateCar(car) {
         gs.cash -= fine;
         gs.wasted = { timer: 2.8, fine };
         sound.playBusted();
-      } else {
+      } else if (!isGod) {
         showToast(`EXPLOSION BLAST! -${dmg} HP`, PAL.magenta, 2.0);
       }
     }
@@ -1059,9 +1083,10 @@ function detonateGrenade(g) {
   }
 
   // Blast player if too close
-  if (!gs.wasted && !gs.busted && !(gs.cheats && gs.cheats.godMode) && distToPlayer < radius) {
+  if (!gs.wasted && !gs.busted && distToPlayer < radius) {
+    const isGod = !!(gs.cheats && gs.cheats.godMode);
     const falloff = 1 - (distToPlayer / radius) * 0.65;
-    const dmg = Math.round((player.car ? 24 : 62) * falloff);
+    const dmg = isGod ? 0 : Math.round((player.car ? 24 : 62) * falloff);
     player.hp = Math.max(0, player.hp - dmg);
     player.hurtTimer = 1.0;
     if (!player.car) {
@@ -1079,17 +1104,19 @@ function detonateGrenade(g) {
       gs.cash -= fine;
       gs.wasted = { timer: 2.8, fine };
       sound.playBusted();
-    } else {
+    } else if (!isGod) {
       showToast(`GRENADE BLAST! -${dmg} HP`, PAL.magenta, 1.8);
     }
   }
 
-  if (hitCop) addWanted(2);
-  else if (hitCiv) addWanted(1);
-  else alertNearbyPatrols(g.x, g.y, 1, "EXPLOSION");
+  if (g.byPlayer !== false) {
+    if (hitCop) addWanted(2);
+    else if (hitCiv) addWanted(1);
+    else alertNearbyPatrols(g.x, g.y, 1, "EXPLOSION");
+  }
 }
 
-function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer) {
+function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
   const gs = gameState;
   const wasAlive = p.hp > 0;
   p.hp = Math.max(0, p.hp - dmg);
@@ -1108,17 +1135,19 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer) {
       gs.shopOpen = false;
       showToast("BLACK MARKET DEALER KILLED!", PAL.magenta, 2.4);
     }
-    alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
+    if (byPlayer) alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
   } else if (isCop) {
     if (p.hp <= 0) {
       p.state = "down";
       p.downTimer = 10.0;
-    } else {
+    } else if (byPlayer) {
       p.state = "chase";
       p.alertTimer = 1.6;
     }
-    addWanted(wasAlive && p.hp <= 0 ? 2 : 1);
-    sound.playHurt();
+    if (byPlayer) {
+      addWanted(wasAlive && p.hp <= 0 ? 2 : 1);
+      sound.playHurt();
+    }
   } else {
     if (p.hp <= 0) {
       p.state = "down";
@@ -1127,8 +1156,10 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer) {
       p.state = "flee";
       p.fleeTimer = 4.0;
     }
-    if (wasAlive && p.hp <= 0) addWanted(1);
-    else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
+    if (byPlayer) {
+      if (wasAlive && p.hp <= 0) addWanted(1);
+      else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
+    }
   }
 }
 
@@ -1343,7 +1374,7 @@ function ejectPlayerFromScooter(scooter, launchVx, launchVy, impactSpd) {
   const gs = gameState;
   const { player } = gs;
   if (player.car !== scooter) return;
-  if (gs.cheats && gs.cheats.godMode) return;
+  const isGod = !!(gs.cheats && gs.cheats.godMode);
 
   scooter.role = "parked";
   scooter.hasRider = false;
@@ -1362,7 +1393,7 @@ function ejectPlayerFromScooter(scooter, launchVx, launchVy, impactSpd) {
   player.ragdollTimer = 0.75;
   player.hurtTimer = 1.2;
 
-  const dmg = Math.round(14 + Math.min(28, impactSpd * 0.25));
+  const dmg = isGod ? 0 : Math.round(14 + Math.min(28, impactSpd * 0.25));
   player.hp = Math.max(0, player.hp - dmg);
   gs.shake = Math.min(6, gs.shake + 4);
   sound.playHurt();
@@ -1378,7 +1409,7 @@ function ejectPlayerFromScooter(scooter, launchVx, launchVy, impactSpd) {
     gs.cash -= fine;
     gs.wasted = { timer: 2.8, fine };
     sound.playBusted();
-  } else {
+  } else if (!isGod) {
     showToast(`WIPED OUT! -${dmg} HP`, PAL.magenta, 1.8);
   }
 }
@@ -1654,7 +1685,8 @@ function initGame(assets) {
     grenades: [],
     shopOpen: false,
     shopIdx: 0,
-    cheats: { godMode: false, noWanted: false, infAmmo: false },
+    cheats: { godMode: false, noWanted: false, infAmmo: false, riotMode: false },
+    riotSfxCooldown: 0,
     cheatMenuOpen: false,
     cheatMenuIdx: 0,
     cheatSpawnIdx: 0,
@@ -2136,13 +2168,14 @@ function update(dt) {
     }
 
     // Check if any moving vehicle strikes the player on foot!
-    if (player.hurtTimer <= 0 && player.airZ <= 0 && !(gs.cheats && gs.cheats.godMode)) {
+    if (player.hurtTimer <= 0 && player.airZ <= 0) {
+      const isGod = !!(gs.cheats && gs.cheats.godMode);
       for (const c of cars) {
         const spd = Math.hypot(c.vx, c.vy);
         if (spd < 18) continue;
         const d = Math.hypot(player.x - c.x, player.y - c.y);
         if (d < 12) {
-          const dmg = Math.round(12 + spd * 0.35);
+          const dmg = isGod ? 0 : Math.round(12 + spd * 0.35);
           player.hp = Math.max(0, player.hp - dmg);
           player.hurtTimer = 0.9;
           const dx = player.x - c.x;
@@ -2180,7 +2213,7 @@ function update(dt) {
             gs.wasted = { timer: 2.8, fine };
             sound.playBusted();
             return;
-          } else {
+          } else if (!isGod) {
             showToast(`HIT BY CAR! -${dmg} HP`, PAL.magenta, 1.5);
           }
           break;
@@ -2451,6 +2484,121 @@ function update(dt) {
     }
   });
 
+  // Riot Mode: armed pedestrians hunt and attack each other with random weapons!
+  if (gs.riotSfxCooldown > 0) gs.riotSfxCooldown = Math.max(0, gs.riotSfxCooldown - dt);
+  if (gs.cheats && gs.cheats.riotMode) {
+    for (const p of peds) {
+      if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
+      if (p.downTimer > 0 || p.airZ > 0) continue;
+      if (!p.riotWeapon) {
+        p.riotWeapon = pickRiotWeapon();
+        p.riotCooldown = 0.2 + Math.random() * 0.9;
+      }
+      if (p.riotCooldown > 0) p.riotCooldown -= dt;
+
+      // Find nearest alive pedestrian to fight
+      let target = null;
+      let bestDist = 185;
+      for (const other of peds) {
+        if (other === p || other.downTimer > 0 || other.airZ > 0) continue;
+        const d = Math.hypot(other.x - p.x, other.y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = other;
+        }
+      }
+      if (!target) continue;
+
+      const dx = target.x - p.x;
+      const dy = target.y - p.y;
+      const dist = Math.max(0.01, bestDist);
+      const ang = Math.atan2(dy, dx);
+      if (Math.abs(dx) > Math.abs(dy)) {
+        p.dir = dx < 0 ? 2 : 3;
+      } else {
+        p.dir = dy < 0 ? 1 : 0;
+      }
+
+      const wId = p.riotWeapon;
+      const wSpec = WEAPONS[wId] || WEAPONS.fist;
+      const engageRange =
+        wId === "fist" ? 15
+        : wId === "bat" ? 21
+        : wId === "pistol" ? 115
+        : wId === "smg" ? 100
+        : 92;
+
+      if (dist > engageRange) {
+        const chaseSpd = p.injured ? 26 : 42;
+        const stepX = (dx / dist) * chaseSpd * dt;
+        const stepY = (dy / dist) * chaseSpd * dt;
+        if (!world.collidesCircle(p.x + stepX, p.y, 4)) p.x += stepX;
+        if (!world.collidesCircle(p.x, p.y + stepY, 4)) p.y += stepY;
+        p.anim += dt * 9;
+      } else if (p.riotCooldown <= 0) {
+        const nearPlayer = Math.hypot(p.x - player.x, p.y - player.y) < 165;
+        if (wSpec.kind === "melee") {
+          p.swingTimer = 0.22;
+          p.riotCooldown = (wId === "bat" ? 0.65 : 0.48) + Math.random() * 0.3;
+          const kb = wId === "bat" ? 68 : 42;
+          hitPersonWithWeapon(target, wSpec.pedDmg, (dx / dist) * kb, (dy / dist) * kb, false, false, false);
+          if (nearPlayer && gs.riotSfxCooldown <= 0) {
+            sound.playMelee(wId === "bat");
+            gs.riotSfxCooldown = 0.14;
+          }
+        } else if (wSpec.kind === "gun") {
+          const shotAng = ang + (Math.random() - 0.5) * (wSpec.spread + 0.12);
+          const spd = wSpec.speed * 0.88;
+          gs.bullets.push({
+            x: p.x + Math.cos(shotAng) * 6,
+            y: p.y - 5 + Math.sin(shotAng) * 6,
+            prevX: p.x,
+            prevY: p.y - 5,
+            vx: Math.cos(shotAng) * spd,
+            vy: Math.sin(shotAng) * spd,
+            life: wSpec.range / spd,
+            dmgPed: Math.round(wSpec.pedDmg * 0.8),
+            dmgCar: wSpec.carDmg,
+            owner: p,
+            byPlayer: false,
+          });
+          spawnParticle(
+            p.x + Math.cos(shotAng) * 7,
+            p.y - 5 + Math.sin(shotAng) * 7,
+            Math.cos(shotAng) * 35,
+            Math.sin(shotAng) * 35,
+            PAL.gold,
+            0.1,
+            2
+          );
+          p.riotCooldown = wId === "smg" ? 0.26 + Math.random() * 0.18 : 0.72 + Math.random() * 0.45;
+          if (nearPlayer && gs.riotSfxCooldown <= 0) {
+            sound.playGunshot(wId === "smg");
+            gs.riotSfxCooldown = 0.12;
+          }
+        } else if (wSpec.kind === "thrown") {
+          const throwSpd = Math.min(115, Math.max(55, dist * 1.15));
+          gs.grenades.push({
+            x: p.x + Math.cos(ang) * 5,
+            y: p.y - 4 + Math.sin(ang) * 5,
+            vx: Math.cos(ang) * throwSpd,
+            vy: Math.sin(ang) * throwSpd,
+            airZ: 6,
+            airVz: 82,
+            fuse: 1.5,
+            owner: p,
+            byPlayer: false,
+          });
+          p.riotCooldown = 3.4 + Math.random() * 2.2;
+          if (nearPlayer && gs.riotSfxCooldown <= 0) {
+            sound.playThrow();
+            gs.riotSfxCooldown = 0.2;
+          }
+        }
+      }
+    }
+  }
+
   // Update Foot Patrol Police Officers
   updatePatrolCops(gs.patrolCops, dt, world, cars, player, gs.wantedLevel, gs.wantedZone, (cop, car) => {
     for (let k = 0; k < 6; k++) {
@@ -2508,10 +2656,11 @@ function update(dt) {
     }
 
     let hit = false;
+    const isPlayerBullet = b.byPlayer !== false;
     for (const p of peds) {
-      if (p.downTimer > 0) continue;
+      if (p === b.owner || p.downTimer > 0) continue;
       if (Math.hypot(b.x - p.x, b.y - (p.y - 5)) < 8) {
-        hitPersonWithWeapon(p, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, false);
+        hitPersonWithWeapon(p, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, false, isPlayerBullet);
         hit = true;
         break;
       }
@@ -2520,7 +2669,7 @@ function update(dt) {
       for (const cop of gs.patrolCops) {
         if (cop.downTimer > 0) continue;
         if (Math.hypot(b.x - cop.x, b.y - (cop.y - 5)) < 8) {
-          hitPersonWithWeapon(cop, b.dmgPed, b.vx * 0.18, b.vy * 0.18, true, false);
+          hitPersonWithWeapon(cop, b.dmgPed, b.vx * 0.18, b.vy * 0.18, true, false, isPlayerBullet);
           hit = true;
           break;
         }
@@ -2528,17 +2677,17 @@ function update(dt) {
     }
     if (!hit && gs.dealer && gs.dealer.downTimer <= 0) {
       if (Math.hypot(b.x - gs.dealer.x, b.y - (gs.dealer.y - 5)) < 8) {
-        hitPersonWithWeapon(gs.dealer, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, true);
+        hitPersonWithWeapon(gs.dealer, b.dmgPed, b.vx * 0.18, b.vy * 0.18, false, true, isPlayerBullet);
         hit = true;
       }
     }
     if (!hit) {
       for (const c of cars) {
-        if (c === player.car) continue;
+        if (isPlayerBullet && c === player.car) continue;
         if (Math.hypot(b.x - c.x, b.y - c.y) < c.radius + 3) {
           damageCar(c, b.dmgCar);
           spawnParticle(b.x, b.y, -b.vx * 0.12, -b.vy * 0.12, PAL.gold, 0.2, 2);
-          if (c.role === "police") addWanted(1);
+          if (isPlayerBullet && c.role === "police") addWanted(1);
           hit = true;
           break;
         }
@@ -2911,7 +3060,12 @@ function render() {
     drawList.push({
       sortY: p.airZ > 0 ? p.y + 18 : (p.downTimer > 0 ? p.y - 12 : p.y),
       drawShadow: null,
-      drawBody: () => drawCharacter(ctx, assets.sprites[p.sprite] || assets.sprites.ped_a, p.x - camX, p.y - camY, p.dir, p.anim, p.downTimer > 0, p.injured, p.airZ || 0, p.tumbleAngle || 0),
+      drawBody: () => {
+        drawCharacter(ctx, assets.sprites[p.sprite] || assets.sprites.ped_a, p.x - camX, p.y - camY, p.dir, p.anim, p.downTimer > 0, p.injured, p.airZ || 0, p.tumbleAngle || 0);
+        if (p.riotWeapon && p.downTimer <= 0 && !(p.airZ > 0)) {
+          drawHeldWeapon(ctx, p.x - camX, p.y - camY, p.dir, p.riotWeapon, p.swingTimer || 0);
+        }
+      },
     });
   }
 

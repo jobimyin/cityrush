@@ -564,7 +564,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
   }
 
   // --- 9.6 CHEAT ACTIVE BADGE & CHEAT MENU OVERLAY ---
-  const anyCheatOn = cheats && (cheats.godMode || cheats.noWanted || cheats.infAmmo);
+  const anyCheatOn = cheats && (cheats.godMode || cheats.noWanted || cheats.infAmmo || cheats.riotMode);
   if (anyCheatOn && !showFullMap && !cheatMenuOpen && !busted && !wasted) {
     const badge = "CHEAT ON";
     const bw = measurePixelText(badge, 1) + 8;
@@ -591,17 +591,18 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     ctx.strokeStyle = PAL.gold;
     ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
 
-    drawPixelText(ctx, "CHEAT MENU", cx + 8, cy + 6, PAL.gold, 1);
+    drawPixelText(ctx, "CHEAT MENU", cx + 8, cy + 5, PAL.gold, 1);
     const hintTop = "[F2 / ~] TOGGLE";
-    drawPixelText(ctx, hintTop, cx + cw - measurePixelText(hintTop, 1) - 8, cy + 6, PAL.concMd, 1);
+    drawPixelText(ctx, hintTop, cx + cw - measurePixelText(hintTop, 1) - 8, cy + 5, PAL.concMd, 1);
 
     ctx.fillStyle = PAL.concDk;
-    ctx.fillRect(cx + 6, cy + 15, cw - 12, 1);
+    ctx.fillRect(cx + 6, cy + 13, cw - 12, 1);
 
     const rows = [
       { label: "GOD MODE",       val: cheats.godMode ? "ON" : "OFF",  on: cheats.godMode },
       { label: "NO WANTED",      val: cheats.noWanted ? "ON" : "OFF", on: cheats.noWanted },
       { label: "INF AMMO",       val: cheats.infAmmo ? "ON" : "OFF",  on: cheats.infAmmo },
+      { label: "RIOT MODE",      val: cheats.riotMode ? "ON" : "OFF", on: cheats.riotMode },
       { label: "CLEAR WANTED",   val: "[RUN]" },
       { label: "FULL HP + FIX",  val: "[RUN]" },
       { label: "CASH +$10000",   val: "[RUN]" },
@@ -613,11 +614,11 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     ];
 
     rows.forEach((row, i) => {
-      const ry = cy + 19 + i * 11;
+      const ry = cy + 16 + i * 10;
       const sel = i === cheatMenuIdx;
       if (sel) {
         ctx.fillStyle = "rgba(72, 196, 184, 0.24)";
-        ctx.fillRect(cx + 5, ry - 1, cw - 10, 10);
+        ctx.fillRect(cx + 5, ry - 1, cw - 10, 9);
       }
       const prefix = sel ? "> " : "  ";
       drawPixelText(ctx, prefix + row.label, cx + 8, ry + 1, sel ? PAL.cream : PAL.concMd, 1);
@@ -630,7 +631,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     });
 
     const cfoot = "[UP/DN] SEL [L/R] OPT [ENTER] USE";
-    drawPixelText(ctx, cfoot, Math.round((viewW - measurePixelText(cfoot, 1)) * 0.5), cy + ch - 11, PAL.concMd, 1);
+    drawPixelText(ctx, cfoot, Math.round((viewW - measurePixelText(cfoot, 1)) * 0.5), cy + ch - 10, PAL.concMd, 1);
   }
 
   // --- 9.7 SETTINGS MENU OVERLAY ---
