@@ -550,6 +550,223 @@ function createAlienSheet() {
   return c;
 }
 
+function createShibaSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Cute stray Shiba Inu (柴犬): golden-orange coat, cream cheeks/chest/paws, pointed ears, curled tail!
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const stepA = f === 1 ? -1 : f === 3 ? 1 : 0;
+      const stepB = -stepA;
+      const bob = f % 2 === 1 ? -1 : 0;
+
+      if (dir === 0 || dir === 1) {
+        // Front (0) / Back (1) view
+        // Pointed Shiba ears
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 4 + bob, 2, 2);
+        g.fillRect(ox + 6, oy + 4 + bob, 2, 2);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + 2, oy + 5 + bob, 2, 1);
+        g.fillRect(ox + 6, oy + 5 + bob, 2, 1);
+
+        // Head
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 5 + bob, 6, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + 3, oy + 5 + bob, 4, 3);
+        if (dir === 0) {
+          // Cream cheeks & snout + dark eyes & nose
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 3, oy + 7 + bob, 4, 2);
+          g.fillStyle = PAL.ink;
+          g.fillRect(ox + 3, oy + 6 + bob, 1, 1);
+          g.fillRect(ox + 6, oy + 6 + bob, 1, 1);
+          g.fillRect(ox + 4, oy + 7 + bob, 2, 1);
+        } else {
+          // Back of head + iconic curled tail wagging!
+          g.fillStyle = PAL.gold;
+          g.fillRect(ox + 4, oy + 6 + bob, 2, 2);
+        }
+
+        // Plump Shiba torso
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 9, 6, 4);
+        g.fillStyle = dir === 0 ? PAL.cream : PAL.orange;
+        g.fillRect(ox + 3, oy + 9, 4, 3);
+        if (dir === 1) {
+          // Curled tail on back
+          const wag = f === 1 ? -1 : f === 3 ? 1 : 0;
+          g.fillStyle = PAL.gold;
+          g.fillRect(ox + 4 + wag, oy + 8, 2, 2);
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 4 + wag, oy + 8, 1, 1);
+        }
+
+        // Cream paws
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + 3, oy + 12 + Math.min(0, stepA), 1, 2);
+        g.fillRect(ox + 6, oy + 12 + Math.min(0, stepB), 1, 2);
+      } else {
+        // Side view: 2=Left, 3=Right
+        const facingL = dir === 2;
+        const hx = facingL ? 1 : 5;
+        const bx = facingL ? 3 : 2;
+        const tx = facingL ? 8 : 1;
+
+        // Body
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + bx, oy + 8, 5, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + bx + 1, oy + 8, 3, 2);
+        g.fillStyle = PAL.gold;
+        g.fillRect(ox + bx + 1, oy + 8, 3, 1);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + bx + 1, oy + 10, 3, 1);
+
+        // Curled Shiba tail over rump
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + tx, oy + 6 + bob, 2, 2);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + tx + (facingL ? 0 : 1), oy + 6 + bob, 1, 1);
+
+        // Head + pointed ear + snout
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + hx, oy + 5 + bob, 4, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + hx + (facingL ? 1 : 0), oy + 5 + bob, 3, 3);
+        // Pointed ear
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + hx + (facingL ? 2 : 1), oy + 4 + bob, 1, 1);
+        // Cream cheek & dark eye/nose
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + hx + (facingL ? 0 : 2), oy + 7 + bob, 2, 1);
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + hx + (facingL ? 1 : 2), oy + 6 + bob, 1, 1);
+        g.fillRect(ox + hx + (facingL ? 0 : 3), oy + 7 + bob, 1, 1);
+
+        // 4 trotting legs
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + bx + 1, oy + 11, 1, 2 + Math.min(0, stepA));
+        g.fillRect(ox + bx + 3, oy + 11, 1, 2 + Math.min(0, stepB));
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + bx + 1, oy + 12 + Math.min(0, stepA), 1, 1);
+        g.fillRect(ox + bx + 3, oy + 12 + Math.min(0, stepB), 1, 1);
+      }
+    }
+  }
+  return c;
+}
+
+function createOrangeCatSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Cute chubby stray Orange Tabby Cat (橘貓): warm orange with terra stripes, cream paws/chin, upright swaying tail!
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const stepA = f === 1 ? -1 : f === 3 ? 1 : 0;
+      const stepB = -stepA;
+      const sway = f === 1 ? -1 : f === 3 ? 1 : 0;
+
+      if (dir === 0 || dir === 1) {
+        // Pointed cat ears with pink inner ear
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 5, 2, 2);
+        g.fillRect(ox + 6, oy + 5, 2, 2);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + 2, oy + 6, 2, 1);
+        g.fillRect(ox + 6, oy + 6, 2, 1);
+        if (dir === 0) {
+          g.fillStyle = PAL.pinkSp;
+          g.fillRect(ox + 3, oy + 6, 1, 1);
+          g.fillRect(ox + 6, oy + 6, 1, 1);
+        }
+
+        // Round cat head
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 6, 6, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + 3, oy + 7, 4, 3);
+        g.fillStyle = PAL.terra;
+        g.fillRect(ox + 4, oy + 7, 2, 1); // forehead tabby M-stripe
+        if (dir === 0) {
+          g.fillStyle = PAL.ink;
+          g.fillRect(ox + 3, oy + 8, 1, 1);
+          g.fillRect(ox + 6, oy + 8, 1, 1);
+          g.fillStyle = PAL.pinkSp;
+          g.fillRect(ox + 4, oy + 9, 2, 1);
+        }
+
+        // Plump tabby body
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 10, 6, 3);
+        g.fillStyle = dir === 0 ? PAL.cream : PAL.orange;
+        g.fillRect(ox + 3, oy + 10, 4, 2);
+        if (dir === 1) {
+          // Upright swaying cat tail
+          g.fillStyle = PAL.orange;
+          g.fillRect(ox + 4 + sway, oy + 6, 1, 4);
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 4 + sway, oy + 6, 1, 1);
+        }
+
+        // Cream paws
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + 3, oy + 12 + Math.min(0, stepA), 1, 1);
+        g.fillRect(ox + 6, oy + 12 + Math.min(0, stepB), 1, 1);
+      } else {
+        // Side view: 2=Left, 3=Right
+        const facingL = dir === 2;
+        const hx = facingL ? 1 : 5;
+        const bx = facingL ? 3 : 2;
+        const tx = facingL ? 8 : 1;
+
+        // Chubby orange tabby body with dark stripes
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + bx, oy + 9, 5, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + bx + 1, oy + 9, 3, 2);
+        g.fillStyle = PAL.terra;
+        g.fillRect(ox + bx + 2, oy + 9, 1, 2); // tabby stripe
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + bx + 1, oy + 11, 3, 1);
+
+        // Tall upright swaying cat tail
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + tx, oy + 6, 1, 4);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + tx + (facingL ? sway : -sway), oy + 5, 1, 1);
+
+        // Cat head + ears
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + hx, oy + 6, 4, 4);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + hx + (facingL ? 1 : 0), oy + 7, 3, 2);
+        g.fillStyle = PAL.orange;
+        g.fillRect(ox + hx + (facingL ? 2 : 1), oy + 5, 1, 2);
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + hx + (facingL ? 1 : 2), oy + 7, 1, 1);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + hx + (facingL ? 0 : 2), oy + 8, 2, 1);
+
+        // Paws
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + bx + 1, oy + 12 + Math.min(0, stepA), 1, 1);
+        g.fillRect(ox + bx + 3, oy + 12 + Math.min(0, stepB), 1, 1);
+      }
+    }
+  }
+  return c;
+}
+
 function createMobilityScooterStack() {
   // 12x20 per slice x 9 slices (nose points DOWN +y, matching all vehicles)
   const sw = 12;
@@ -843,6 +1060,8 @@ export async function loadAllAssets() {
   sprites.ped_oldwoman = createOldWomanSheet();
   sprites.ped_zombie = createZombieSheet();
   sprites.ped_alien = createAlienSheet();
+  sprites.animal_shiba = createShibaSheet();
+  sprites.animal_cat = createOrangeCatSheet();
 
   const ui = {};
   await Promise.all(

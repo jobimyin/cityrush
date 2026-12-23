@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261253";
-import { SoundEngine } from "./audio.js?v=20261253";
+import { loadAllAssets } from "./assets.js?v=20261254";
+import { SoundEngine } from "./audio.js?v=20261254";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
@@ -21,13 +21,15 @@ import {
   updatePatrolCops,
   spawnBlackMarketDealer,
   updateBlackMarketDealer,
+  spawnAnimals,
+  updateAnimals,
   drawHeldWeapon,
   drawCharacter,
   drawScooterRider,
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261253";
+} from "./entities.js?v=20261254";
 import { drawHud } from "./hud.js?v=20261252";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -1801,6 +1803,7 @@ function initGame(assets) {
   const peds = spawnPedestrians(world, start.x, start.y, 20);
   const patrolCops = spawnPatrolCops(world, start.x, start.y, PATROL_COP_COUNT);
   const dealer = spawnBlackMarketDealer(world);
+  const animals = spawnAnimals(world, start.x, start.y, 2, 2);
   const dropoff = pickDropoff(world, { x: start.x, y: start.y });
   const initialDist = world.getDistrictName(start.x, start.y);
 
@@ -1833,6 +1836,7 @@ function initGame(assets) {
     cars,
     peds,
     patrolCops,
+    animals,
     dealer,
     bullets: [],
     grenades: [],
@@ -4050,6 +4054,34 @@ function update(dt) {
     }
   );
 
+  // Update Stray Animals (2 Shiba Inus + 2 Orange Tabby Cats)
+  updateAnimals(
+    gs.animals,
+    dt,
+    world,
+    cars,
+    player,
+    (animal, car) => {
+      for (let k = 0; k < 5; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 16 + Math.random() * 28;
+        spawnParticle(animal.x, animal.y - 3, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.gold : PAL.cream, 0.32, 2);
+      }
+      if (car.role === "npc") {
+        car.stopTimer = Math.max(car.stopTimer || 0, 2.0);
+        car.stuckTimer = 0;
+      }
+      if (car === player.car) {
+        if (animal.animalType === "shiba") sound.playDogBark(0.9);
+        else sound.playCatMeow(0.9);
+      }
+    },
+    (animal, vol) => {
+      if (animal.animalType === "shiba") sound.playDogBark(vol);
+      else sound.playCatMeow(vol);
+    }
+  );
+
   // Solid character collisions: Person-vs-Person and Person-vs-Vehicle
   resolveCharacterCollisions(world, player, peds, gs.patrolCops, gs.dealer, cars);
 
@@ -4513,6 +4545,17 @@ function render() {
         drawBody: () => drawCharacter(ctx, assets.sprites.dealer || assets.sprites.ped_b, d.x - camX, d.y - camY, d.dir, d.anim, d.downTimer > 0, d.injured, d.airZ || 0, d.tumbleAngle || 0),
       });
     }
+  }
+
+  for (const a of gs.animals) {
+    if (a.x < camX - 16 || a.x > camX + VIEW_W + 16 || a.y < camY - 16 || a.y > camY + VIEW_H + 16) {
+      continue;
+    }
+    drawList.push({
+      sortY: a.airZ > 0 ? a.y + 18 : (a.downTimer > 0 ? a.y - 12 : a.y),
+      drawShadow: null,
+      drawBody: () => drawCharacter(ctx, assets.sprites[a.sprite], a.x - camX, a.y - camY, a.dir, a.anim, a.downTimer > 0, a.injured, a.airZ || 0, a.tumbleAngle || 0),
+    });
   }
 
   if (!player.car) {

@@ -1196,6 +1196,219 @@ export function updateBlackMarketDealer(dealer, dt, world, cars, onHitDealer, on
   }
 }
 
+export function spawnAnimals(world, centerX, centerY, shibaCount = 2, catCount = 2) {
+  const animals = [];
+  const specs = [
+    ...Array.from({ length: shibaCount }, () => ({ animalType: "shiba", sprite: "animal_shiba" })),
+    ...Array.from({ length: catCount }, () => ({ animalType: "cat", sprite: "animal_cat" })),
+  ];
+  for (let i = 0; i < specs.length; i++) {
+    const n = pickSidewalkNodeNear(world, centerX, centerY, 55, 340);
+    const sp = specs[i];
+    animals.push({
+      x: n.x + (Math.random() - 0.5) * 6,
+      y: n.y + (Math.random() - 0.5) * 6,
+      vx: 0,
+      vy: 0,
+      isAnimal: true,
+      animalType: sp.animalType,
+      sprite: sp.sprite,
+      dir: Math.floor(Math.random() * 4),
+      anim: Math.random() * 4,
+      state: "walk", // "walk" | "idle" | "flee" | "down"
+      fleeTimer: 0,
+      wanderTimer: 1.2 + Math.random() * 2.4,
+      wanderAngle: Math.random() * Math.PI * 2,
+      voiceCooldown: 3.5 + Math.random() * 6.0,
+      hitCooldown: 0,
+      hp: 35,
+      maxHp: 35,
+      injured: false,
+      downTimer: 0,
+      airZ: 0,
+      airVz: 0,
+      tumbleAngle: 0,
+    });
+  }
+  return animals;
+}
+
+export function updateAnimals(animals, dt, world, cars, player, onHitAnimal = null, onAnimalVoice = null) {
+  for (const a of animals) {
+    // Stream far-away stray dogs/cats around the player so they stay discoverable across Taichung
+    if (Math.hypot(a.x - player.x, a.y - player.y) > 460) {
+      const n = pickSidewalkNodeNear(world, player.x, player.y, 175, 350);
+      a.x = n.x;
+      a.y = n.y;
+      a.vx = 0;
+      a.vy = 0;
+      a.hp = a.maxHp;
+      a.injured = false;
+      a.downTimer = 0;
+      a.airZ = 0;
+      a.airVz = 0;
+      a.state = "walk";
+      continue;
+    }
+
+    if (a.hitCooldown > 0) a.hitCooldown -= dt;
+    if (a.voiceCooldown > 0) a.voiceCooldown -= dt;
+
+    // Airborne tumble
+    if (a.airZ > 0 || a.airVz > 0) {
+      a.airVz -= 260 * dt;
+      a.airZ += a.airVz * dt;
+      a.tumbleAngle = (a.tumbleAngle || 0) + dt * 11;
+      const nx = a.x + a.vx * dt;
+      const ny = a.y + a.vy * dt;
+      if (!world.collidesCircle(nx, a.y, 3.5)) a.x = nx;
+      else a.vx = -a.vx * 0.35;
+      if (!world.collidesCircle(a.x, ny, 3.5)) a.y = ny;
+      else a.vy = -a.vy * 0.35;
+      a.vx *= Math.exp(-1.4 * dt);
+      a.vy *= Math.exp(-1.4 * dt);
+      if (a.airZ <= 0) {
+        a.airZ = 0;
+        a.airVz = 0;
+        a.tumbleAngle = 0;
+        if (a.hp < a.maxHp) a.injured = true;
+        if (a.hp <= 0 || a.state === "down") {
+          a.state = "down";
+          a.downTimer = Math.max(a.downTimer || 0, 7.5);
+        } else {
+          a.state = "flee";
+          a.fleeTimer = 3.0;
+        }
+      }
+      continue;
+    }
+
+    // Downed animal respawns fresh off-screen to preserve world count (2 Shibas + 2 Orange Cats)
+    if (a.downTimer > 0) {
+      a.downTimer -= dt;
+      a.vx *= Math.exp(-8 * dt);
+      a.vy *= Math.exp(-8 * dt);
+      if (a.downTimer <= 0) {
+        const n = pickSidewalkNodeNear(world, player.x, player.y, 180, 350);
+        a.x = n.x;
+        a.y = n.y;
+        a.hp = a.maxHp;
+        a.injured = false;
+        a.state = "walk";
+      }
+      continue;
+    }
+
+    // Check nearby fast cars -> dart away or get hit
+    let threat = null;
+    let threatDist = 38;
+    let launched = false;
+    for (const c of cars) {
+      const spd = Math.hypot(c.vx, c.vy);
+      const d = Math.hypot(a.x - c.x, a.y - c.y);
+      const hitDist = (c.radius || 8) + 3.5;
+      if (d < hitDist && spd > 18) {
+        launchPersonFromCar(a, c, spd);
+        launched = true;
+        if (a.hitCooldown <= 0) {
+          a.hitCooldown = 1.0;
+          const dmg = Math.round(12 + spd * 0.38);
+          a.hp = Math.max(0, a.hp - dmg);
+          a.injured = true;
+          if (a.hp <= 0) {
+            a.state = "down";
+            a.downTimer = 8.0;
+          } else {
+            a.state = "flee";
+            a.fleeTimer = 3.2;
+          }
+          if (onHitAnimal) onHitAnimal(a, c, spd, dmg);
+        }
+        break;
+      } else if (d < threatDist && spd > 32) {
+        threat = c;
+        threatDist = d;
+      }
+    }
+    if (launched || a.state === "down") continue;
+
+    // Cats also startle if the player sprints right at them!
+    const distPlayer = Math.hypot(player.x - a.x, player.y - a.y);
+    if (!threat && a.animalType === "cat" && !player.car && player.sprinting && distPlayer < 34) {
+      threat = player;
+    }
+
+    if (threat) {
+      a.state = "flee";
+      a.fleeTimer = 2.0;
+      const ang = Math.atan2(a.y - threat.y, a.x - threat.x);
+      const fleeSpd = a.animalType === "cat" ? 56 : 50;
+      a.vx = Math.cos(ang) * fleeSpd;
+      a.vy = Math.sin(ang) * fleeSpd;
+    } else if (a.state === "flee") {
+      a.fleeTimer -= dt;
+      if (a.fleeTimer <= 0) a.state = "walk";
+    } else {
+      a.wanderTimer -= dt;
+      if (a.wanderTimer <= 0) {
+        // Orange cats love to loaf/nap longer; Shibas trot around more actively!
+        const idleChance = a.animalType === "cat" ? 0.52 : 0.28;
+        if (Math.random() < idleChance) {
+          a.state = "idle";
+          a.wanderTimer = a.animalType === "cat" ? (2.4 + Math.random() * 2.8) : (1.2 + Math.random() * 1.8);
+          a.vx = 0;
+          a.vy = 0;
+        } else {
+          a.state = "walk";
+          a.wanderTimer = 1.6 + Math.random() * 2.6;
+          a.wanderAngle = Math.random() * Math.PI * 2;
+        }
+      }
+      if (a.state === "walk") {
+        const walkSpd = a.animalType === "shiba" ? 23 : 15;
+        a.vx = Math.cos(a.wanderAngle) * walkSpd;
+        a.vy = Math.sin(a.wanderAngle) * walkSpd;
+      } else {
+        a.vx = 0;
+        a.vy = 0;
+      }
+    }
+
+    // Ambient cute bark / meow when near the player
+    if (a.voiceCooldown <= 0 && distPlayer < 135 && onAnimalVoice) {
+      a.voiceCooldown = a.animalType === "shiba" ? (6.5 + Math.random() * 6.5) : (8.0 + Math.random() * 7.5);
+      onAnimalVoice(a, Math.max(0.25, 1 - distPlayer / 135));
+    }
+
+    const nx = a.x + a.vx * dt;
+    const ny = a.y + a.vy * dt;
+    if (!world.collidesCircle(nx, a.y, 3.5)) {
+      a.x = nx;
+    } else {
+      a.wanderAngle += Math.PI * 0.5;
+      a.vx = -a.vx * 0.4;
+    }
+    if (!world.collidesCircle(a.x, ny, 3.5)) {
+      a.y = ny;
+    } else {
+      a.wanderAngle += Math.PI * 0.5;
+      a.vy = -a.vy * 0.4;
+    }
+
+    const spdNow = Math.hypot(a.vx, a.vy);
+    if (spdNow > 1.5) {
+      a.anim += dt * (a.state === "flee" ? 11 : a.animalType === "shiba" ? 7.5 : 5.5);
+      if (Math.abs(a.vx) > Math.abs(a.vy)) {
+        a.dir = a.vx < 0 ? 2 : 3;
+      } else {
+        a.dir = a.vy < 0 ? 1 : 0;
+      }
+    } else {
+      a.anim = 0;
+    }
+  }
+}
+
 export function drawHeldWeapon(ctx, x, y, dir, weaponId, swingTimer = 0) {
   if (!weaponId || weaponId === "fist") return;
   const rx = Math.round(x);

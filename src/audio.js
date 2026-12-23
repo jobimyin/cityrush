@@ -459,6 +459,20 @@ export class SoundEngine {
     setTimeout(() => this.playTone(560, 1680, 0.22, "triangle", 0.05), 90);
   }
 
+  playDogBark(vol = 0.7) {
+    // Crisp Shiba Inu "arf-arf!" double bark
+    const g = 0.065 * Math.max(0.2, Math.min(1, vol));
+    this.playTone(360, 210, 0.075, "sawtooth", g);
+    setTimeout(() => this.playTone(410, 230, 0.085, "sawtooth", g * 0.9), 115);
+  }
+
+  playCatMeow(vol = 0.7) {
+    // Soft descending orange-cat "meeeow~"
+    const g = 0.055 * Math.max(0.2, Math.min(1, vol));
+    this.playTone(680, 860, 0.08, "triangle", g);
+    setTimeout(() => this.playTone(840, 520, 0.16, "triangle", g * 0.85), 75);
+  }
+
   playCameraFlash() {
     // Crisp camera shutter click + double strobe capacitor chirp
     this.playTone(1450, 420, 0.045, "square", 0.07);
