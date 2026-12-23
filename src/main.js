@@ -1939,10 +1939,7 @@ function checkPlayerRedLightViolation(prevX, prevY, curX, curY) {
     }
 
     sound.playCameraFlash();
-    const witnessed = alertNearbyPatrols(curX, curY, 1, "RED LIGHT");
-    if (!witnessed) {
-      showToast(`RED LIGHT CAM! FINE -$${fine}`, PAL.magenta, 2.6);
-    }
+    showToast(`RED LIGHT CAM! FINE -$${fine}`, PAL.magenta, 2.6);
     break;
   }
 }
