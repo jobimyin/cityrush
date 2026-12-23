@@ -629,8 +629,8 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
     // Being levitated by an Alien tractor beam -> skip normal gravity & movement!
     if (p.abductedBy) continue;
     // Stream pedestrians around the player so every Taichung district stays lively
-    // (Skip streaming for active World Event participants so gatherings stay at their landmark)
-    if (!p.eventId && Math.hypot(p.x - player.x, p.y - player.y) > 390) {
+    // (Skip streaming for active World Event participants & Special NPCs / Werewolf Pups)
+    if (!p.eventId && !p.isSpecialNpc && Math.hypot(p.x - player.x, p.y - player.y) > 390) {
       const n = pickSidewalkNodeNear(world, player.x, player.y, 185, 340);
       p.x = n.x;
       p.y = n.y;
@@ -686,7 +686,7 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
       if (!world.collidesCircle(nx, p.y, 4)) p.x = nx;
       if (!world.collidesCircle(p.x, ny, 4)) p.y = ny;
       if (p.downTimer <= 0) {
-        if (p.eventId || p.eventDone) {
+        if (p.eventId || p.eventDone || p.isSpecialNpc) {
           p.eventExpired = true;
           continue;
         }

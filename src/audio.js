@@ -473,6 +473,13 @@ export class SoundEngine {
     setTimeout(() => this.playTone(840, 520, 0.16, "triangle", g * 0.85), 75);
   }
 
+  playWerewolfHowl() {
+    // Eerie midnight wolf howl (rising sweep then haunting fall)
+    this.playTone(240, 560, 0.24, "triangle", 0.085);
+    setTimeout(() => this.playTone(560, 480, 0.22, "sawtooth", 0.055), 200);
+    setTimeout(() => this.playTone(480, 210, 0.34, "triangle", 0.07), 380);
+  }
+
   playCameraFlash() {
     // Crisp camera shutter click + double strobe capacitor chirp
     this.playTone(1450, 420, 0.045, "square", 0.07);

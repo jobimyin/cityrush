@@ -767,6 +767,179 @@ function createOrangeCatSheet() {
   return c;
 }
 
+function createWerewolfSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Hulking night Werewolf: dark shaggy fur, pointed wolf ears, glowing gold eyes, fangs, shredded shorts & bushy tail
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const stepL = f === 1 ? -1 : f === 3 ? 1 : 0;
+      const stepR = -stepL;
+      const hunch = f % 2 === 1 ? 1 : 0;
+
+      // Pointed wolf ears
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 1, oy + 0 + hunch, 2, 2);
+      g.fillRect(ox + 7, oy + 0 + hunch, 2, 2);
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 2, oy + 1 + hunch, 1, 1);
+      g.fillRect(ox + 7, oy + 1 + hunch, 1, 1);
+
+      // Shaggy wolf head & snout
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 1, oy + 1 + hunch, 8, 5);
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 2, oy + 2 + hunch, 6, 4);
+      g.fillStyle = PAL.wood;
+      g.fillRect(ox + 3, oy + 2 + hunch, 4, 2);
+      if (dir !== 1) {
+        // Glowing golden predatory eyes + bared white fangs
+        g.fillStyle = PAL.gold;
+        if (dir === 0) {
+          g.fillRect(ox + 3, oy + 3 + hunch, 1, 1);
+          g.fillRect(ox + 6, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 3, oy + 5 + hunch, 1, 1);
+          g.fillRect(ox + 6, oy + 5 + hunch, 1, 1);
+        } else if (dir === 2) {
+          g.fillRect(ox + 2, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 2, oy + 5 + hunch, 2, 1);
+        } else {
+          g.fillRect(ox + 7, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.cream;
+          g.fillRect(ox + 6, oy + 5 + hunch, 2, 1);
+        }
+      }
+
+      // Broad furry torso + shaggy chest mane
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 1, oy + 6 + hunch, 8, 5);
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 2, oy + 6 + hunch, 6, 4);
+      g.fillStyle = PAL.wood;
+      g.fillRect(ox + 3, oy + 6 + hunch, 4, 2);
+
+      // Clawed arms
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 0, oy + 6 + hunch + Math.max(0, stepR), 2, 3);
+      g.fillRect(ox + 8, oy + 6 + hunch + Math.max(0, stepL), 2, 3);
+      g.fillStyle = PAL.cream;
+      g.fillRect(ox + 0, oy + 9 + hunch + Math.max(0, stepR), 1, 1);
+      g.fillRect(ox + 9, oy + 9 + hunch + Math.max(0, stepL), 1, 1);
+
+      // Shredded shorts + wolf legs & tail
+      g.fillStyle = PAL.harborDk;
+      g.fillRect(ox + 2, oy + 10, 6, 2);
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 3, oy + 11, 2, 2 + Math.min(0, stepL));
+      g.fillRect(ox + 5, oy + 11, 2, 2 + Math.min(0, stepR));
+      if (dir === 1) {
+        g.fillStyle = PAL.wood;
+        g.fillRect(ox + 4 + (f === 1 ? -1 : f === 3 ? 1 : 0), oy + 9, 2, 3);
+      }
+    }
+  }
+  return c;
+}
+
+function createWerePupSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Feisty cursed little wolf-pup (turned from NPCs by Werewolf): scruffy dark-brown coat, tan snout, glowing gold eyes!
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const stepA = f === 1 ? -1 : f === 3 ? 1 : 0;
+      const stepB = -stepA;
+      const bob = f % 2 === 1 ? -1 : 0;
+
+      if (dir === 0 || dir === 1) {
+        // Pointed pup ears
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 5 + bob, 2, 2);
+        g.fillRect(ox + 6, oy + 5 + bob, 2, 2);
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + 2, oy + 6 + bob, 2, 1);
+        g.fillRect(ox + 6, oy + 6 + bob, 2, 1);
+
+        // Head
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 6 + bob, 6, 4);
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + 3, oy + 6 + bob, 4, 3);
+        if (dir === 0) {
+          g.fillStyle = PAL.sand;
+          g.fillRect(ox + 3, oy + 8 + bob, 4, 2);
+          g.fillStyle = PAL.gold;
+          g.fillRect(ox + 3, oy + 7 + bob, 1, 1);
+          g.fillRect(ox + 6, oy + 7 + bob, 1, 1);
+          g.fillStyle = PAL.ink;
+          g.fillRect(ox + 4, oy + 8 + bob, 2, 1);
+        }
+
+        // Compact scruffy pup body
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 10, 6, 3);
+        g.fillStyle = PAL.wood;
+        g.fillRect(ox + 3, oy + 10, 4, 2);
+        if (dir === 1) {
+          const wag = f === 1 ? -1 : f === 3 ? 1 : 0;
+          g.fillStyle = PAL.bark;
+          g.fillRect(ox + 4 + wag, oy + 8, 2, 2);
+        }
+
+        // Paws
+        g.fillStyle = PAL.sand;
+        g.fillRect(ox + 3, oy + 12 + Math.min(0, stepA), 1, 2);
+        g.fillRect(ox + 6, oy + 12 + Math.min(0, stepB), 1, 2);
+      } else {
+        const facingL = dir === 2;
+        const hx = facingL ? 1 : 5;
+        const bx = facingL ? 3 : 2;
+        const tx = facingL ? 8 : 1;
+
+        // Body
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + bx, oy + 9, 5, 4);
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + bx + 1, oy + 9, 3, 2);
+        g.fillStyle = PAL.wood;
+        g.fillRect(ox + bx + 1, oy + 10, 3, 1);
+
+        // Tail
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + tx, oy + 7 + bob, 2, 2);
+
+        // Head + ear + glowing eye
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + hx, oy + 6 + bob, 4, 4);
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + hx + (facingL ? 1 : 0), oy + 6 + bob, 3, 3);
+        g.fillStyle = PAL.bark;
+        g.fillRect(ox + hx + (facingL ? 2 : 1), oy + 5 + bob, 1, 1);
+        g.fillStyle = PAL.sand;
+        g.fillRect(ox + hx + (facingL ? 0 : 2), oy + 8 + bob, 2, 1);
+        g.fillStyle = PAL.gold;
+        g.fillRect(ox + hx + (facingL ? 1 : 2), oy + 7 + bob, 1, 1);
+
+        // Paws
+        g.fillStyle = PAL.sand;
+        g.fillRect(ox + bx + 1, oy + 12 + Math.min(0, stepA), 1, 1);
+        g.fillRect(ox + bx + 3, oy + 12 + Math.min(0, stepB), 1, 1);
+      }
+    }
+  }
+  return c;
+}
+
 function createMobilityScooterStack() {
   // 12x20 per slice x 9 slices (nose points DOWN +y, matching all vehicles)
   const sw = 12;
@@ -1062,6 +1235,8 @@ export async function loadAllAssets() {
   sprites.ped_alien = createAlienSheet();
   sprites.animal_shiba = createShibaSheet();
   sprites.animal_cat = createOrangeCatSheet();
+  sprites.ped_werewolf = createWerewolfSheet();
+  sprites.animal_pup = createWerePupSheet();
 
   const ui = {};
   await Promise.all(

@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261254";
-import { SoundEngine } from "./audio.js?v=20261254";
+import { loadAllAssets } from "./assets.js?v=20261255";
+import { SoundEngine } from "./audio.js?v=20261255";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
@@ -29,7 +29,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261254";
+} from "./entities.js?v=20261255";
 import { drawHud } from "./hud.js?v=20261252";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -114,6 +114,15 @@ const WORLD_EVENT_DEFS = [
     color: PAL.cyanGl,
     durationMin: 75,
     durationMax: 105,
+  },
+  {
+    id: "werewolf_prowl",
+    kind: "special_npc",
+    specialType: "werewolf",
+    label: "WEREWOLF",
+    color: PAL.orange,
+    nightOnly: true,
+    maxPups: 12,
   },
 ];
 
@@ -1254,6 +1263,8 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
   p.vy = ky;
   const isZombie = p.specialType === "zombie";
   const isAlien = p.specialType === "alien";
+  const isWerewolf = p.specialType === "werewolf";
+  const isWerePup = p.specialType === "werewolf_pup";
   for (let k = 0; k < 5; k++) {
     const a = Math.random() * Math.PI * 2;
     const s = 16 + Math.random() * 34;
@@ -1261,6 +1272,8 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
       ? (k % 2 ? PAL.cyanGl : PAL.magenta)
       : isZombie
       ? (k % 2 ? PAL.cyan : PAL.tealDk)
+      : (isWerewolf || isWerePup)
+      ? (k % 2 ? PAL.orange : PAL.gold)
       : (k % 2 ? PAL.magenta : PAL.crimMd);
     spawnParticle(p.x, p.y - 5, Math.cos(a) * s, Math.sin(a) * s, col, 0.32, 2);
   }
@@ -1303,6 +1316,16 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
       } else if (p.hp > 0) {
         p.wantBlink = true;
       }
+    } else if (isWerewolf) {
+      if (p.hp <= 0 && wasAlive) {
+        p.state = "down";
+        p.downTimer = 8.0;
+        if (byPlayer) {
+          gs.cash += 600;
+          sound.playCash();
+          showToast("WEREWOLF SLAIN! +$600 BOUNTY!", PAL.orange, 2.6);
+        }
+      }
     } else if (p.hp <= 0) {
       p.state = "down";
       p.downTimer = 10.0;
@@ -1310,7 +1333,7 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
       p.state = "flee";
       p.fleeTimer = 4.0;
     }
-    if (byPlayer && !isZombie && !isAlien) {
+    if (byPlayer && !isZombie && !isAlien && !isWerewolf && !isWerePup) {
       if (wasAlive && p.hp <= 0) addWanted(1);
       else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
     }
@@ -2330,6 +2353,69 @@ function spawnAlienSkyBeam(x, y, color = PAL.cyanGl, duration = 0.85, width = 14
   gameState.alienBeams.push({ x, y, color, timer: duration, maxTimer: duration, width });
 }
 
+function createWerewolfPed(x, y, evId) {
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sprite: "ped_werewolf",
+    dir: Math.floor(Math.random() * 4),
+    anim: Math.random() * 4,
+    state: "walk",
+    fleeTimer: 0,
+    wanderTimer: 1.0 + Math.random() * 1.8,
+    wanderAngle: Math.random() * Math.PI * 2,
+    hitCooldown: 0,
+    hp: 120,
+    maxHp: 120,
+    injured: false,
+    downTimer: 0,
+    airZ: 0,
+    airVz: 0,
+    tumbleAngle: 0,
+    eventId: evId,
+    isSpecialNpc: true,
+    specialType: "werewolf",
+    biteCooldown: 0.6,
+    howlTimer: 6.0 + Math.random() * 6.0,
+  };
+}
+
+function createWerePupPed(x, y) {
+  // Detached from the Werewolf event (eventId: null) so surviving pups persist right into daytime!
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sprite: "animal_pup",
+    dir: Math.floor(Math.random() * 4),
+    anim: Math.random() * 4,
+    state: "walk",
+    fleeTimer: 0,
+    wanderTimer: 1.0 + Math.random() * 1.8,
+    wanderAngle: Math.random() * Math.PI * 2,
+    hitCooldown: 0,
+    hp: 40,
+    maxHp: 40,
+    injured: false,
+    downTimer: 0,
+    airZ: 0,
+    airVz: 0,
+    tumbleAngle: 0,
+    eventId: null,
+    isSpecialNpc: true,
+    specialType: "werewolf_pup",
+    isWerewolfPup: true,
+    lungeTimer: 0,
+    lungeVx: 0,
+    lungeVy: 0,
+    lungeCooldown: 0.8,
+    biteCooldown: 0.6,
+  };
+}
+
 function spawnSpecialNpcEvent(def) {
   const gs = gameState;
   const { world, player } = gs;
@@ -2402,6 +2488,36 @@ function spawnSpecialNpcEvent(def) {
       timer: duration,
     });
     showToast(`EVENT: ALIEN LANDED IN ${distName}!`, def.color || PAL.cyanGl, 3.2);
+    return true;
+  }
+
+  if (def.specialType === "werewolf") {
+    if ((gs.nightFactor || 0) < 0.65) return false;
+    const wolf = createWerewolfPed(spot.x, spot.y, evId);
+    gs.peds.push(wolf);
+    sound.playWerewolfHowl();
+    for (let k = 0; k < 10; k++) {
+      const pa = Math.random() * Math.PI * 2;
+      const ps = 14 + Math.random() * 32;
+      spawnParticle(spot.x, spot.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.gold : PAL.cream, 0.5, 2);
+    }
+
+    const distName = world.getDistrictName(spot.x, spot.y);
+    gs.worldEvents.push({
+      id: evId,
+      defId: def.id,
+      kind: "special_npc",
+      specialType: "werewolf",
+      baseLabel: def.label,
+      label: def.label,
+      color: def.color || PAL.orange,
+      x: spot.x,
+      y: spot.y,
+      phase: "active",
+      timer: 999, // Lasts until dawn or slain!
+      maxPups: def.maxPups || 12,
+    });
+    showToast(`EVENT: WEREWOLF PROWLING ${distName}!`, def.color || PAL.orange, 3.2);
     return true;
   }
 
@@ -2849,6 +2965,304 @@ function updateSpecialNpcs(dt) {
           z.dir = z.vy < 0 ? 1 : 0;
         }
       }
+    } else if (z.specialType === "werewolf") {
+      if (z.biteCooldown > 0) z.biteCooldown = Math.max(0, z.biteCooldown - dt);
+      if (z.howlTimer > 0) z.howlTimer -= dt;
+      const nearPlayer = Math.hypot(z.x - player.x, z.y - player.y) < 200;
+
+      // Occasional chilling howl while prowling at night
+      if (z.howlTimer <= 0) {
+        z.howlTimer = 10.0 + Math.random() * 8.0;
+        if (nearPlayer) sound.playWerewolfHowl();
+      }
+
+      // Scare nearby normal pedestrians
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.abductedBy || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        if (Math.hypot(other.x - z.x, other.y - z.y) < 54 && other.state !== "flee") {
+          other.state = "flee";
+          other.fleeTimer = 2.4;
+          const fleeAng = Math.atan2(other.y - z.y, other.x - z.x);
+          other.vx = Math.cos(fleeAng) * (other.injured ? 26 : 44);
+          other.vy = Math.sin(fleeAng) * (other.injured ? 26 : 44);
+        }
+      }
+
+      // Hunt nearest non-special target (never harms other Special NPCs or Werewolf Pups)
+      let target = null;
+      let targetKind = null;
+      let bestDist = 190;
+
+      if (!player.car && !gs.wasted && !gs.busted && (player.airZ || 0) <= 2) {
+        const dp = Math.hypot(player.x - z.x, player.y - z.y);
+        if (dp < bestDist) {
+          bestDist = dp;
+          target = player;
+          targetKind = "player";
+        }
+      }
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.abductedBy || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        const d = Math.hypot(other.x - z.x, other.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = other;
+          targetKind = "ped";
+        }
+      }
+      for (const cop of patrolCops) {
+        if (cop.isSpecialNpc || cop.abductedBy || cop.state === "down" || cop.downTimer > 0 || (cop.airZ || 0) > 0) continue;
+        const d = Math.hypot(cop.x - z.x, cop.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = cop;
+          targetKind = "cop";
+        }
+      }
+
+      if (target) {
+        const dx = target.x - z.x;
+        const dy = target.y - z.y;
+        const dist = Math.max(0.01, bestDist);
+        const prowlSpd = 34;
+        z.vx = (dx / dist) * prowlSpd;
+        z.vy = (dy / dist) * prowlSpd;
+
+        if (dist < 14 && z.biteCooldown <= 0) {
+          const ev = eventMap.get(z.eventId);
+          const maxPups = (ev && ev.maxPups) || 12;
+          const curPups = peds.filter((p) => p.isWerewolfPup && p.downTimer <= 0 && !p.eventExpired).length + newlySpawned.length;
+
+          if (targetKind === "player") {
+            if (player.hurtTimer <= 0) {
+              z.biteCooldown = 1.1;
+              player.hurtTimer = 0.9;
+              const isGod = !!(gs.cheats && gs.cheats.godMode);
+              const dmg = isGod ? 0 : 20;
+              player.hp = Math.max(0, player.hp - dmg);
+              player.knockVx = (dx / dist) * 85;
+              player.knockVy = (dy / dist) * 85;
+              gs.shake = Math.min(5, gs.shake + 3.2);
+              sound.playHurt();
+              for (let k = 0; k < 6; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 18 + Math.random() * 34;
+                spawnParticle(player.x, player.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.magenta : PAL.gold, 0.36, 2);
+              }
+              if (player.hp <= 0) {
+                const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+                gs.cash -= fine;
+                gs.wasted = { timer: 2.8, fine };
+                sound.playBusted();
+              } else if (!isGod) {
+                showToast(`WEREWOLF CLAWED YOU! -${dmg} HP`, PAL.orange, 1.8);
+              }
+            }
+          } else if (targetKind === "ped") {
+            z.biteCooldown = 1.0;
+            if (curPups < maxPups) {
+              // Transform bitten NPC into a feisty biting puppy (survives into daytime!)
+              target.sprite = "animal_pup";
+              target.isSpecialNpc = true;
+              target.specialType = "werewolf_pup";
+              target.isWerewolfPup = true;
+              target.eventId = null;
+              target.eventDispersing = false;
+              target.eventDone = false;
+              target.riotWeapon = null;
+              target.panicRunner = false;
+              target.hp = 40;
+              target.maxHp = 40;
+              target.injured = false;
+              target.state = "walk";
+              target.lungeTimer = 0;
+              target.lungeVx = 0;
+              target.lungeVy = 0;
+              target.lungeCooldown = 0.8;
+              target.biteCooldown = 0.6;
+              for (let k = 0; k < 7; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 16 + Math.random() * 30;
+                spawnParticle(target.x, target.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.orange : PAL.gold, 0.42, 2);
+              }
+              if (nearPlayer) sound.playDogBark(0.85);
+            } else {
+              hitPersonWithWeapon(target, 28, (dx / dist) * 55, (dy / dist) * 55, false, false, false);
+            }
+          } else if (targetKind === "cop") {
+            z.biteCooldown = 1.05;
+            const copWasAlive = target.hp > 0;
+            hitPersonWithWeapon(target, 32, (dx / dist) * 55, (dy / dist) * 55, true, false, false);
+            if (copWasAlive && target.hp <= 0 && curPups < maxPups) {
+              newlySpawned.push(createWerePupPed(target.x + 2, target.y + 2));
+              for (let k = 0; k < 7; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 16 + Math.random() * 30;
+                spawnParticle(target.x, target.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.orange : PAL.gold, 0.42, 2);
+              }
+              if (nearPlayer) sound.playDogBark(0.85);
+            }
+          }
+        }
+      } else {
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 1.4 + Math.random() * 2.0;
+          z.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        z.vx = Math.cos(z.wanderAngle) * 20;
+        z.vy = Math.sin(z.wanderAngle) * 20;
+      }
+
+      const nx = z.x + z.vx * dt;
+      const ny = z.y + z.vy * dt;
+      if (!world.collidesCircle(nx, z.y, 4)) z.x = nx;
+      else { z.wanderAngle += Math.PI * 0.5; z.vx = 0; }
+      if (!world.collidesCircle(z.x, ny, 4)) z.y = ny;
+      else { z.wanderAngle += Math.PI * 0.5; z.vy = 0; }
+
+      if (Math.hypot(z.vx, z.vy) > 1.5) {
+        z.anim += dt * 8.5;
+        if (Math.abs(z.vx) > Math.abs(z.vy)) z.dir = z.vx < 0 ? 2 : 3;
+        else z.dir = z.vy < 0 ? 1 : 0;
+      }
+    } else if (z.specialType === "werewolf_pup") {
+      // Cursed biting puppy: charges & rams anyone on sight! Survives right into daytime!
+      if (z.lungeCooldown > 0) z.lungeCooldown = Math.max(0, z.lungeCooldown - dt);
+      if (z.biteCooldown > 0) z.biteCooldown = Math.max(0, z.biteCooldown - dt);
+      const nearPlayer = Math.hypot(z.x - player.x, z.y - player.y) < 175;
+
+      // Clean up only if wandered very far away after daytime
+      if (Math.hypot(z.x - player.x, z.y - player.y) > 540) {
+        z.eventExpired = true;
+        continue;
+      }
+
+      let target = null;
+      let targetKind = null;
+      let bestDist = 150;
+
+      if (!player.car && !gs.wasted && !gs.busted && (player.airZ || 0) <= 2) {
+        const dp = Math.hypot(player.x - z.x, player.y - z.y);
+        if (dp < bestDist) {
+          bestDist = dp;
+          target = player;
+          targetKind = "player";
+        }
+      }
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.abductedBy || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        const d = Math.hypot(other.x - z.x, other.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = other;
+          targetKind = "ped";
+        }
+      }
+      for (const cop of patrolCops) {
+        if (cop.isSpecialNpc || cop.abductedBy || cop.state === "down" || cop.downTimer > 0 || (cop.airZ || 0) > 0) continue;
+        const d = Math.hypot(cop.x - z.x, cop.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = cop;
+          targetKind = "cop";
+        }
+      }
+
+      if (z.lungeTimer > 0) {
+        z.lungeTimer -= dt;
+        z.vx = z.lungeVx;
+        z.vy = z.lungeVy;
+      } else if (target) {
+        const dx = target.x - z.x;
+        const dy = target.y - z.y;
+        const dist = Math.max(0.01, bestDist);
+        if (dist < 46 && z.lungeCooldown <= 0) {
+          // Charge / ram lunge!
+          z.lungeTimer = 0.28;
+          z.lungeCooldown = 1.25;
+          z.lungeVx = (dx / dist) * 94;
+          z.lungeVy = (dy / dist) * 94;
+          z.vx = z.lungeVx;
+          z.vy = z.lungeVy;
+          if (nearPlayer) sound.playDogBark(0.75);
+        } else {
+          z.vx = (dx / dist) * 35;
+          z.vy = (dy / dist) * 35;
+        }
+      } else {
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 1.2 + Math.random() * 2.0;
+          z.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        z.vx = Math.cos(z.wanderAngle) * 24;
+        z.vy = Math.sin(z.wanderAngle) * 24;
+      }
+
+      const nx = z.x + z.vx * dt;
+      const ny = z.y + z.vy * dt;
+      if (!world.collidesCircle(nx, z.y, 3.5)) z.x = nx;
+      else { z.wanderAngle += Math.PI * 0.5; z.vx = 0; z.lungeTimer = 0; }
+      if (!world.collidesCircle(z.x, ny, 3.5)) z.y = ny;
+      else { z.wanderAngle += Math.PI * 0.5; z.vy = 0; z.lungeTimer = 0; }
+
+      // Ram-bite impact on contact!
+      if (target && z.biteCooldown <= 0) {
+        const dx = target.x - z.x;
+        const dy = target.y - z.y;
+        const dNow = Math.hypot(dx, dy);
+        if (dNow < 11.5) {
+          const nd = Math.max(0.01, dNow);
+          z.biteCooldown = 0.95;
+          z.lungeTimer = 0;
+          if (targetKind === "player") {
+            if (player.hurtTimer <= 0) {
+              const isGod = !!(gs.cheats && gs.cheats.godMode);
+              const dmg = isGod ? 0 : 10;
+              player.hp = Math.max(0, player.hp - dmg);
+              player.hurtTimer = 0.85;
+              player.airZ = 4;
+              player.airVz = 68;
+              player.tumbleAngle = 0;
+              player.ragdollTimer = 0.45;
+              player.knockVx = (dx / nd) * 88;
+              player.knockVy = (dy / nd) * 88;
+              gs.shake = Math.min(4, gs.shake + 2.2);
+              sound.playDogBark(0.9);
+              sound.playHurt();
+              for (let k = 0; k < 5; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 14 + Math.random() * 28;
+                spawnParticle(player.x, player.y - 4, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.gold : PAL.magenta, 0.32, 2);
+              }
+              if (player.hp <= 0) {
+                const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+                gs.cash -= fine;
+                gs.wasted = { timer: 2.8, fine };
+                sound.playBusted();
+              } else if (!isGod) {
+                showToast(`BITTEN BY WERE-PUP! -${dmg} HP`, PAL.orange, 1.6);
+              }
+            }
+          } else {
+            // Ram-launch the pedestrian or foot cop!
+            target.vx = (dx / nd) * 95;
+            target.vy = (dy / nd) * 95;
+            target.airZ = 3.5;
+            target.airVz = 62;
+            target.tumbleAngle = 0;
+            hitPersonWithWeapon(target, 18, (dx / nd) * 95, (dy / nd) * 95, targetKind === "cop", false, false);
+            if (nearPlayer) sound.playDogBark(0.7);
+          }
+        }
+      }
+
+      if (Math.hypot(z.vx, z.vy) > 1.5) {
+        z.anim += dt * (z.lungeTimer > 0 ? 13 : 9);
+        if (Math.abs(z.vx) > Math.abs(z.vy)) z.dir = z.vx < 0 ? 2 : 3;
+        else z.dir = z.vy < 0 ? 1 : 0;
+      }
     }
   }
 
@@ -2860,19 +3274,21 @@ function updateSpecialNpcs(dt) {
 function spawnWorldEvent() {
   const gs = gameState;
   if (gs.worldEvents.length >= MAX_WORLD_EVENTS) return false;
-  // Time-of-day affinity: nighttime favors nightlife gatherings & special NPCs (e.g. Zombies)
+  // Time-of-day affinity: nightOnly events (e.g. Werewolf) ONLY spawn at night!
+  const isNight = (gs.nightFactor || 0) >= 0.65;
+  const eligible = WORLD_EVENT_DEFS.filter((d) => !d.nightOnly || isNight);
+  if (eligible.length === 0) return false;
   const activeDefs = new Set(gs.worldEvents.map((e) => e.defId));
-  const fresh = WORLD_EVENT_DEFS.filter((d) => !activeDefs.has(d.id));
-  const isNight = (gs.nightFactor || 0) > 0.65;
+  const fresh = eligible.filter((d) => !activeDefs.has(d.id));
   let def;
-  if (isNight && Math.random() < 0.72) {
-    const nightPool = (fresh.length > 0 ? fresh : WORLD_EVENT_DEFS).filter(
+  if (isNight && Math.random() < 0.78) {
+    const nightPool = (fresh.length > 0 ? fresh : eligible).filter(
       (d) => d.kind === "gathering" || d.kind === "special_npc"
     );
-    const pickFrom = nightPool.length > 0 ? nightPool : WORLD_EVENT_DEFS;
+    const pickFrom = nightPool.length > 0 ? nightPool : eligible;
     def = pickFrom[Math.floor(Math.random() * pickFrom.length)];
   } else {
-    const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : WORLD_EVENT_DEFS;
+    const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : eligible;
     def = pool[Math.floor(Math.random() * pool.length)];
   }
   if (def.kind === "gathering") return spawnGatheringEvent(def);
@@ -3003,7 +3419,8 @@ function updateWorldEvents(dt) {
           ev.label = activeCount > 1 ? `ZOMBIES X${activeCount}` : (ev.baseLabel || "ZOMBIE");
         }
       }
-      if (activeCount === 0 || ev.timer <= 0) {
+      const werewolfDawn = ev.specialType === "werewolf" && (gs.nightFactor || 0) < 0.25;
+      if (activeCount === 0 || ev.timer <= 0 || werewolfDawn) {
         for (let j = peds.length - 1; j >= 0; j--) {
           const p = peds[j];
           if (p.eventId !== ev.id) continue;
@@ -3011,7 +3428,18 @@ function updateWorldEvents(dt) {
             p.abductTarget.abductedBy = null;
             p.abductTarget = null;
           }
-          if (ev.specialType === "alien" && p.downTimer <= 0) {
+          if (ev.specialType === "werewolf" && werewolfDawn) {
+            // Werewolf vanishes cleanly at sunrise (surviving werewolf pups remain!)
+            for (let k = 0; k < 10; k++) {
+              const pa = Math.random() * Math.PI * 2;
+              const ps = 14 + Math.random() * 28;
+              spawnParticle(p.x, p.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps - 14, k % 2 ? PAL.cream : PAL.gold, 0.55, 2);
+            }
+            if (Math.hypot(p.x - player.x, p.y - player.y) < 220) {
+              showToast("SUNRISE! WEREWOLF VANISHED!", PAL.gold, 2.4);
+            }
+            peds.splice(j, 1);
+          } else if (ev.specialType === "alien" && p.downTimer <= 0) {
             // Classic UFO retrieval sky beam back to the mothership!
             spawnAlienSkyBeam(p.x, p.y, PAL.cyanGl, 0.95, 16);
             if (Math.hypot(p.x - player.x, p.y - player.y) < 220) {
@@ -3837,6 +4265,8 @@ function update(dt) {
   updatePedestrians(peds, dt, world, cars, player, (ped, car, spd) => {
     const isZombie = ped.specialType === "zombie";
     const isAlien = ped.specialType === "alien";
+    const isWerewolf = ped.specialType === "werewolf";
+    const isWerePup = ped.specialType === "werewolf_pup";
     if (isAlien) {
       if (ped.abductTarget) {
         ped.abductTarget.abductedBy = null;
@@ -3853,6 +4283,10 @@ function update(dt) {
           ped.wantBlink = true;
         }
       }
+    } else if (isWerewolf && car === player.car && ped.hp <= 0) {
+      gs.cash += 600;
+      sound.playCash();
+      showToast("WEREWOLF SLAIN! +$600 BOUNTY!", PAL.orange, 2.6);
     }
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * Math.PI * 2;
@@ -3861,6 +4295,8 @@ function update(dt) {
         ? (k % 2 ? PAL.cyanGl : PAL.magenta)
         : isZombie
         ? (k % 2 ? PAL.cyan : PAL.tealDk)
+        : (isWerewolf || isWerePup)
+        ? (k % 2 ? PAL.orange : PAL.gold)
         : (k % 2 ? PAL.magenta : PAL.crimMd);
       spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, col, 0.38, 2);
     }
@@ -3869,7 +4305,7 @@ function update(dt) {
       car.stuckTimer = 0;
     }
     if (car === player.car) {
-      if (!isZombie && !isAlien) addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
+      if (!isZombie && !isAlien && !isWerewolf && !isWerePup) addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
       handleCrashEffects(player.car, 0.35);
       sound.playHurt();
     }
