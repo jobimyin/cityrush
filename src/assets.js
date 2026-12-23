@@ -476,6 +476,80 @@ function createZombieSheet() {
   return c;
 }
 
+function createAlienSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Classic retro-sci-fi Alien: oversized bulbous cyan-mint cranium, huge glossy black almond eyes,
+  // sleek silver jumpsuit with glowing magenta chest core, gentle hover-glide step!
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const hover = f === 1 || f === 3 ? -1 : 0;
+      const stepL = f === 1 ? -1 : f === 3 ? 1 : 0;
+      const stepR = -stepL;
+
+      // Oversized bulbous alien head
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 1, oy + 0 + hover, 8, 6);
+      g.fillStyle = PAL.cyan;
+      g.fillRect(ox + 2, oy + 1 + hover, 6, 4);
+      g.fillStyle = PAL.cyanGl;
+      g.fillRect(ox + 3, oy + 1 + hover, 4, 2); // dome sheen
+      g.fillStyle = PAL.teal;
+      g.fillRect(ox + 3, oy + 5 + hover, 4, 1); // narrow chin
+
+      // Huge glossy black alien almond eyes
+      if (dir === 0) {
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 3 + hover, 2, 2);
+        g.fillRect(ox + 6, oy + 3 + hover, 2, 2);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + 2, oy + 3 + hover, 1, 1);
+        g.fillRect(ox + 6, oy + 3 + hover, 1, 1);
+      } else if (dir === 2) {
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 2, oy + 3 + hover, 2, 2);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + 2, oy + 3 + hover, 1, 1);
+      } else if (dir === 3) {
+        g.fillStyle = PAL.ink;
+        g.fillRect(ox + 6, oy + 3 + hover, 2, 2);
+        g.fillStyle = PAL.cream;
+        g.fillRect(ox + 7, oy + 3 + hover, 1, 1);
+      }
+
+      // Slim sleek silver sci-fi jumpsuit + glowing magenta chest emblem
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 2, oy + 6 + hover, 6, 5);
+      g.fillStyle = PAL.concMd;
+      g.fillRect(ox + 3, oy + 6 + hover, 4, 4);
+      g.fillStyle = PAL.concLt;
+      g.fillRect(ox + 3, oy + 6 + hover, 4, 1);
+      if (dir !== 1) {
+        g.fillStyle = PAL.magenta;
+        g.fillRect(ox + 4, oy + 7 + hover, 2, 2);
+      }
+
+      // Slender cyan arms
+      g.fillStyle = PAL.cyan;
+      g.fillRect(ox + 1, oy + 6 + hover + Math.max(0, stepR), 1, 3);
+      g.fillRect(ox + 8, oy + 6 + hover + Math.max(0, stepL), 1, 3);
+
+      // Slim dark-silver legs & boots
+      g.fillStyle = PAL.asphaltMd;
+      g.fillRect(ox + 3, oy + 10 + hover, 2, 3 + Math.min(0, stepL));
+      g.fillRect(ox + 5, oy + 10 + hover, 2, 3 + Math.min(0, stepR));
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 3, oy + 12 + hover + Math.min(0, stepL), 2, 1);
+      g.fillRect(ox + 5, oy + 12 + hover + Math.min(0, stepR), 2, 1);
+    }
+  }
+  return c;
+}
+
 function createMobilityScooterStack() {
   // 12x20 per slice x 9 slices (nose points DOWN +y, matching all vehicles)
   const sw = 12;
@@ -768,6 +842,7 @@ export async function loadAllAssets() {
   sprites.ped_oldman = createOldManSheet();
   sprites.ped_oldwoman = createOldWomanSheet();
   sprites.ped_zombie = createZombieSheet();
+  sprites.ped_alien = createAlienSheet();
 
   const ui = {};
   await Promise.all(

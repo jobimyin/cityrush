@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261252";
-import { SoundEngine } from "./audio.js?v=20261252";
+import { loadAllAssets } from "./assets.js?v=20261253";
+import { SoundEngine } from "./audio.js?v=20261253";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261252";
+} from "./entities.js?v=20261253";
 import { drawHud } from "./hud.js?v=20261252";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -103,6 +103,15 @@ const WORLD_EVENT_DEFS = [
     durationMin: 75,
     durationMax: 110,
     maxInfected: 14,
+  },
+  {
+    id: "alien_visitor",
+    kind: "special_npc",
+    specialType: "alien",
+    label: "ALIEN",
+    color: PAL.cyanGl,
+    durationMin: 75,
+    durationMax: 105,
   },
 ];
 
@@ -1242,10 +1251,13 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
   p.vx = kx;
   p.vy = ky;
   const isZombie = p.specialType === "zombie";
+  const isAlien = p.specialType === "alien";
   for (let k = 0; k < 5; k++) {
     const a = Math.random() * Math.PI * 2;
     const s = 16 + Math.random() * 34;
-    const col = isZombie
+    const col = isAlien
+      ? (k % 2 ? PAL.cyanGl : PAL.magenta)
+      : isZombie
       ? (k % 2 ? PAL.cyan : PAL.tealDk)
       : (k % 2 ? PAL.magenta : PAL.crimMd);
     spawnParticle(p.x, p.y - 5, Math.cos(a) * s, Math.sin(a) * s, col, 0.32, 2);
@@ -1271,14 +1283,32 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
       sound.playHurt();
     }
   } else {
-    if (p.hp <= 0) {
+    if (isAlien) {
+      if (p.abductTarget) {
+        p.abductTarget.abductedBy = null;
+        p.abductTarget = null;
+        p.abductTimer = 0;
+      }
+      if (byPlayer) p.provokedTimer = 18.0;
+      if (p.hp <= 0 && wasAlive) {
+        p.state = "down";
+        p.downTimer = 8.0;
+        if (byPlayer) {
+          gs.cash += 800;
+          sound.playCash();
+          showToast("ALIEN DEFEATED! +$800 BOUNTY!", PAL.cyanGl, 2.6);
+        }
+      } else if (p.hp > 0) {
+        p.wantBlink = true;
+      }
+    } else if (p.hp <= 0) {
       p.state = "down";
       p.downTimer = 10.0;
     } else if (!p.isSpecialNpc) {
       p.state = "flee";
       p.fleeTimer = 4.0;
     }
-    if (byPlayer && !isZombie) {
+    if (byPlayer && !isZombie && !isAlien) {
       if (wasAlive && p.hp <= 0) addWanted(1);
       else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
     }
@@ -1832,6 +1862,7 @@ function initGame(assets) {
     skids: [],
     particles: [],
     explosions: [],
+    alienBeams: [],
     dropoff,
     cash: 500,
     deliveries: 0,
@@ -2253,6 +2284,48 @@ function createZombiePed(x, y, evId, isPatientZero = false) {
   };
 }
 
+function createAlienPed(x, y, evId) {
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sprite: "ped_alien",
+    dir: 0,
+    anim: Math.random() * 4,
+    state: "walk",
+    fleeTimer: 0,
+    wanderTimer: 1.4 + Math.random() * 2.0,
+    wanderAngle: Math.random() * Math.PI * 2,
+    hitCooldown: 0,
+    hp: 110,
+    maxHp: 110,
+    injured: false,
+    downTimer: 0,
+    airZ: 0,
+    airVz: 0,
+    tumbleAngle: 0,
+    eventId: evId,
+    isSpecialNpc: true,
+    specialType: "alien",
+    abductTarget: null,
+    abductTargetKind: null,
+    abductTimer: 0,
+    abductCooldown: 2.5 + Math.random() * 2.0,
+    scanTimer: 0,
+    scanCooldown: 3.5 + Math.random() * 3.0,
+    provokedTimer: 0,
+    beamCooldown: 0,
+    teleportCooldown: 0,
+    wantBlink: false,
+  };
+}
+
+function spawnAlienSkyBeam(x, y, color = PAL.cyanGl, duration = 0.85, width = 14) {
+  if (!gameState) return;
+  gameState.alienBeams.push({ x, y, color, timer: duration, maxTimer: duration, width });
+}
+
 function spawnSpecialNpcEvent(def) {
   const gs = gameState;
   const { world, player } = gs;
@@ -2293,6 +2366,38 @@ function spawnSpecialNpcEvent(def) {
       maxInfected: def.maxInfected || 14,
     });
     showToast(`EVENT: ${def.label} IN ${distName}!`, def.color || PAL.cyan, 3.0);
+    return true;
+  }
+
+  if (def.specialType === "alien") {
+    const alien = createAlienPed(spot.x, spot.y, evId);
+    gs.peds.push(alien);
+    spawnAlienSkyBeam(spot.x, spot.y, PAL.cyanGl, 1.0, 16);
+    if (Math.hypot(spot.x - player.x, spot.y - player.y) < 220) {
+      sound.playAlienTeleport();
+    }
+    for (let k = 0; k < 10; k++) {
+      const pa = Math.random() * Math.PI * 2;
+      const ps = 14 + Math.random() * 34;
+      spawnParticle(spot.x, spot.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.cyanGl : PAL.magenta, 0.55, 2);
+    }
+
+    const duration = (def.durationMin || 75) + Math.random() * ((def.durationMax || 105) - (def.durationMin || 75));
+    const distName = world.getDistrictName(spot.x, spot.y);
+    gs.worldEvents.push({
+      id: evId,
+      defId: def.id,
+      kind: "special_npc",
+      specialType: "alien",
+      baseLabel: def.label,
+      label: def.label,
+      color: def.color || PAL.cyanGl,
+      x: spot.x,
+      y: spot.y,
+      phase: "active",
+      timer: duration,
+    });
+    showToast(`EVENT: ALIEN LANDED IN ${distName}!`, def.color || PAL.cyanGl, 3.2);
     return true;
   }
 
@@ -2492,6 +2597,254 @@ function updateSpecialNpcs(dt) {
           z.dir = z.vy < 0 ? 1 : 0;
         }
       }
+    } else if (z.specialType === "alien") {
+      if (z.abductCooldown > 0) z.abductCooldown = Math.max(0, z.abductCooldown - dt);
+      if (z.scanCooldown > 0) z.scanCooldown = Math.max(0, z.scanCooldown - dt);
+      if (z.scanTimer > 0) z.scanTimer = Math.max(0, z.scanTimer - dt);
+      if (z.provokedTimer > 0) z.provokedTimer = Math.max(0, z.provokedTimer - dt);
+      if (z.beamCooldown > 0) z.beamCooldown = Math.max(0, z.beamCooldown - dt);
+      if (z.teleportCooldown > 0) z.teleportCooldown = Math.max(0, z.teleportCooldown - dt);
+
+      const nearPlayer = Math.hypot(z.x - player.x, z.y - player.y) < 195;
+
+      // Short-range sci-fi blink teleport when attacked!
+      if (z.wantBlink && z.teleportCooldown <= 0) {
+        z.wantBlink = false;
+        z.teleportCooldown = 3.2;
+        const oldX = z.x;
+        const oldY = z.y;
+        for (let tries = 0; tries < 14; tries++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 46 + Math.random() * 34;
+          const tx = z.x + Math.cos(ang) * rad;
+          const ty = z.y + Math.sin(ang) * rad;
+          if (!world.collidesCircle(tx, ty, 5)) {
+            spawnAlienSkyBeam(oldX, oldY, PAL.magenta, 0.35, 10);
+            z.x = tx;
+            z.y = ty;
+            spawnAlienSkyBeam(tx, ty, PAL.cyanGl, 0.42, 12);
+            for (let k = 0; k < 8; k++) {
+              const pa = Math.random() * Math.PI * 2;
+              const ps = 16 + Math.random() * 30;
+              spawnParticle(tx, ty - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.cyanGl : PAL.magenta, 0.38, 2);
+            }
+            if (nearPlayer) sound.playAlienTeleport();
+            break;
+          }
+        }
+      } else {
+        z.wantBlink = false;
+      }
+
+      // Scare nearby normal pedestrians when an Alien glides by
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.abductedBy || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        const dOther = Math.hypot(other.x - z.x, other.y - z.y);
+        if (dOther < 50 && other.state !== "flee") {
+          other.state = "flee";
+          other.fleeTimer = 2.4;
+          const fleeAng = Math.atan2(other.y - z.y, other.x - z.x);
+          other.vx = Math.cos(fleeAng) * (other.injured ? 26 : 44);
+          other.vy = Math.sin(fleeAng) * (other.injured ? 26 : 44);
+        }
+      }
+
+      // Active Tractor Beam Abduction sequence!
+      if (z.abductTarget) {
+        const vic = z.abductTarget;
+        const stillValid =
+          vic &&
+          vic.downTimer <= 0 &&
+          !vic.eventExpired &&
+          vic.state !== "down" &&
+          Math.hypot(vic.x - z.x, vic.y - z.y) < 110;
+        if (!stillValid) {
+          if (vic) vic.abductedBy = null;
+          z.abductTarget = null;
+          z.abductTimer = 0;
+        } else {
+          z.vx = 0;
+          z.vy = 0;
+          z.abductTimer += dt;
+          const dxV = vic.x - z.x;
+          const dyV = vic.y - z.y;
+          if (Math.abs(dxV) > Math.abs(dyV)) z.dir = dxV < 0 ? 2 : 3;
+          else z.dir = dyV < 0 ? 1 : 0;
+
+          // Smoothly levitate the victim skyward while spinning!
+          vic.vx = 0;
+          vic.vy = 0;
+          vic.airZ = Math.min(62, (vic.airZ || 0) + 34 * dt);
+          vic.airVz = 0;
+          vic.tumbleAngle = (vic.tumbleAngle || 0) + dt * 5.5;
+          if (Math.random() < 0.35) {
+            spawnParticle(vic.x + (Math.random() - 0.5) * 6, vic.y - vic.airZ, (Math.random() - 0.5) * 10, -28, Math.random() < 0.5 ? PAL.cyanGl : PAL.gold, 0.3, 1);
+          }
+
+          if (z.abductTimer >= 1.8) {
+            // Poof! Beamed up to the mothership!
+            spawnAlienSkyBeam(vic.x, vic.y, PAL.cyanGl, 0.65, 14);
+            for (let k = 0; k < 10; k++) {
+              const pa = Math.random() * Math.PI * 2;
+              const ps = 14 + Math.random() * 32;
+              spawnParticle(vic.x, vic.y - vic.airZ, Math.cos(pa) * ps, Math.sin(pa) * ps - 18, k % 2 ? PAL.cyanGl : PAL.gold, 0.45, 2);
+            }
+            if (nearPlayer) sound.playAlienAbduct();
+            vic.abductedBy = null;
+            if (z.abductTargetKind === "cop") {
+              vic.airZ = 0;
+              vic.tumbleAngle = 0;
+              vic.state = "down";
+              vic.downTimer = 10.0;
+              vic.x = -9999; // beamed away until fresh patrol respawn
+            } else {
+              vic.eventExpired = true;
+            }
+            z.abductTarget = null;
+            z.abductTimer = 0;
+            z.abductCooldown = 4.2 + Math.random() * 2.8;
+          }
+          continue;
+        }
+      }
+
+      // Anti-Gravity Beam against Player (when provoked or player gets right in the Alien's face!)
+      const distPlayer = Math.hypot(player.x - z.x, player.y - z.y);
+      const playerHostileOrClose =
+        !gs.wasted && !gs.busted &&
+        ((z.provokedTimer > 0 && distPlayer < 90) || (!player.car && distPlayer < 46));
+      if (playerHostileOrClose && z.beamCooldown <= 0) {
+        const dxP = player.x - z.x;
+        const dyP = player.y - z.y;
+        const dP = Math.max(0.01, distPlayer);
+        if (Math.abs(dxP) > Math.abs(dyP)) z.dir = dxP < 0 ? 2 : 3;
+        else z.dir = dyP < 0 ? 1 : 0;
+
+        if (!player.car && player.hurtTimer <= 0 && (player.airZ || 0) <= 2) {
+          z.beamCooldown = 3.2;
+          spawnAlienSkyBeam(player.x, player.y, PAL.magenta, 0.6, 14);
+          const isGod = !!(gs.cheats && gs.cheats.godMode);
+          const dmg = isGod ? 0 : 10;
+          player.hp = Math.max(0, player.hp - dmg);
+          player.hurtTimer = 0.9;
+          player.airZ = 8;
+          player.airVz = 108;
+          player.tumbleAngle = 0;
+          player.ragdollTimer = 0.65;
+          player.knockVx = (dxP / dP) * 95;
+          player.knockVy = (dyP / dP) * 95;
+          gs.shake = Math.min(5, gs.shake + 3.2);
+          sound.playAlienBeam();
+          for (let k = 0; k < 8; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 18 + Math.random() * 36;
+            spawnParticle(player.x, player.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps - 16, k % 2 ? PAL.cyanGl : PAL.magenta, 0.42, 2);
+          }
+          if (player.hp <= 0) {
+            const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+            gs.cash -= fine;
+            gs.wasted = { timer: 2.8, fine };
+            sound.playBusted();
+          } else {
+            showToast(isGod ? "ALIEN ANTI-GRAVITY BEAM!" : `ALIEN ANTI-GRAVITY! -${dmg} HP`, PAL.cyanGl, 1.8);
+          }
+        } else if (player.car && z.provokedTimer > 0) {
+          z.beamCooldown = 3.5;
+          spawnAlienSkyBeam(player.car.x, player.car.y, PAL.magenta, 0.6, 18);
+          const flingAng = Math.atan2(dyP, dxP) + (Math.random() - 0.5) * 0.9;
+          player.car.vx += Math.cos(flingAng) * 115;
+          player.car.vy += Math.sin(flingAng) * 115;
+          player.car.angle += (Math.random() < 0.5 ? 1 : -1) * 0.65;
+          gs.shake = Math.min(5, gs.shake + 3.0);
+          sound.playAlienBeam();
+          for (let k = 0; k < 8; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 18 + Math.random() * 38;
+            spawnParticle(player.car.x, player.car.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.cyanGl : PAL.magenta, 0.45, 2);
+          }
+          showToast("ALIEN TELEKINESIS!", PAL.cyanGl, 1.8);
+        }
+      }
+
+      // Look for a nearby non-special pedestrian or foot cop to abduct!
+      // (Special NPCs NEVER target or abduct other Special NPCs!)
+      if (z.abductCooldown <= 0 && !z.abductTarget) {
+        let bestVic = null;
+        let bestKind = null;
+        let bestD = 72;
+        for (const other of peds) {
+          if (other === z || other.isSpecialNpc || other.abductedBy || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+          const d = Math.hypot(other.x - z.x, other.y - z.y);
+          if (d < bestD) {
+            bestD = d;
+            bestVic = other;
+            bestKind = "ped";
+          }
+        }
+        for (const cop of patrolCops) {
+          if (cop.isSpecialNpc || cop.abductedBy || cop.state === "down" || cop.downTimer > 0 || (cop.airZ || 0) > 0) continue;
+          const d = Math.hypot(cop.x - z.x, cop.y - z.y);
+          if (d < bestD) {
+            bestD = d;
+            bestVic = cop;
+            bestKind = "cop";
+          }
+        }
+        if (bestVic) {
+          z.abductTarget = bestVic;
+          z.abductTargetKind = bestKind;
+          z.abductTimer = 0;
+          bestVic.abductedBy = z;
+          if (nearPlayer) sound.playAlienBeam();
+          continue;
+        }
+      }
+
+      // Curious tourist stroll & periodic landmark/street scanning
+      if (z.scanTimer > 0) {
+        z.vx = 0;
+        z.vy = 0;
+      } else {
+        if (z.scanCooldown <= 0) {
+          z.scanTimer = 1.6;
+          z.scanCooldown = 5.5 + Math.random() * 4.5;
+          z.vx = 0;
+          z.vy = 0;
+          continue;
+        }
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 1.6 + Math.random() * 2.4;
+          z.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        const alienSpd = z.provokedTimer > 0 ? 28 : 20;
+        z.vx = Math.cos(z.wanderAngle) * alienSpd;
+        z.vy = Math.sin(z.wanderAngle) * alienSpd;
+      }
+
+      const nx = z.x + z.vx * dt;
+      const ny = z.y + z.vy * dt;
+      if (!world.collidesCircle(nx, z.y, 4)) {
+        z.x = nx;
+      } else {
+        z.wanderAngle += Math.PI * 0.5;
+        z.vx = 0;
+      }
+      if (!world.collidesCircle(z.x, ny, 4)) {
+        z.y = ny;
+      } else {
+        z.wanderAngle += Math.PI * 0.5;
+        z.vy = 0;
+      }
+
+      if (Math.hypot(z.vx, z.vy) > 1.5) {
+        z.anim += dt * 5.2;
+        if (Math.abs(z.vx) > Math.abs(z.vy)) {
+          z.dir = z.vx < 0 ? 2 : 3;
+        } else {
+          z.dir = z.vy < 0 ? 1 : 0;
+        }
+      }
     }
   }
 
@@ -2650,7 +3003,23 @@ function updateWorldEvents(dt) {
         for (let j = peds.length - 1; j >= 0; j--) {
           const p = peds[j];
           if (p.eventId !== ev.id) continue;
-          if (Math.hypot(p.x - player.x, p.y - player.y) > 190) {
+          if (p.abductTarget) {
+            p.abductTarget.abductedBy = null;
+            p.abductTarget = null;
+          }
+          if (ev.specialType === "alien" && p.downTimer <= 0) {
+            // Classic UFO retrieval sky beam back to the mothership!
+            spawnAlienSkyBeam(p.x, p.y, PAL.cyanGl, 0.95, 16);
+            if (Math.hypot(p.x - player.x, p.y - player.y) < 220) {
+              sound.playAlienAbduct();
+            }
+            for (let k = 0; k < 10; k++) {
+              const pa = Math.random() * Math.PI * 2;
+              const ps = 14 + Math.random() * 30;
+              spawnParticle(p.x, p.y - 6, Math.cos(pa) * ps, Math.sin(pa) * ps - 20, k % 2 ? PAL.cyanGl : PAL.gold, 0.5, 2);
+            }
+            peds.splice(j, 1);
+          } else if (Math.hypot(p.x - player.x, p.y - player.y) > 190) {
             peds.splice(j, 1);
           } else {
             // Collapse cleanly if timer expired while nearby
@@ -3463,10 +3832,32 @@ function update(dt) {
   // Update Pedestrians (injury & knockdown on vehicle hit)
   updatePedestrians(peds, dt, world, cars, player, (ped, car, spd) => {
     const isZombie = ped.specialType === "zombie";
+    const isAlien = ped.specialType === "alien";
+    if (isAlien) {
+      if (ped.abductTarget) {
+        ped.abductTarget.abductedBy = null;
+        ped.abductTarget = null;
+        ped.abductTimer = 0;
+      }
+      if (car === player.car) {
+        ped.provokedTimer = 18.0;
+        if (ped.hp <= 0) {
+          gs.cash += 800;
+          sound.playCash();
+          showToast("ALIEN DEFEATED! +$800 BOUNTY!", PAL.cyanGl, 2.6);
+        } else {
+          ped.wantBlink = true;
+        }
+      }
+    }
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = 18 + Math.random() * 35;
-      const col = isZombie ? (k % 2 ? PAL.cyan : PAL.tealDk) : (k % 2 ? PAL.magenta : PAL.crimMd);
+      const col = isAlien
+        ? (k % 2 ? PAL.cyanGl : PAL.magenta)
+        : isZombie
+        ? (k % 2 ? PAL.cyan : PAL.tealDk)
+        : (k % 2 ? PAL.magenta : PAL.crimMd);
       spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, col, 0.38, 2);
     }
     if (car.role === "npc") {
@@ -3474,7 +3865,7 @@ function update(dt) {
       car.stuckTimer = 0;
     }
     if (car === player.car) {
-      if (!isZombie) addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
+      if (!isZombie && !isAlien) addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
       handleCrashEffects(player.car, 0.35);
       sound.playHurt();
     }
@@ -3487,8 +3878,12 @@ function update(dt) {
     }
   });
 
-  // Update Special NPCs (e.g. Zombies)
+  // Update Special NPCs (Zombies, Aliens, etc.) & decay Alien Sky Beams
   updateSpecialNpcs(dt);
+  for (let i = gs.alienBeams.length - 1; i >= 0; i--) {
+    gs.alienBeams[i].timer -= dt;
+    if (gs.alienBeams[i].timer <= 0) gs.alienBeams.splice(i, 1);
+  }
 
   // Riot Mode: armed pedestrians hunt and attack each other with random weapons!
   if (gs.riotSfxCooldown > 0) gs.riotSfxCooldown = Math.max(0, gs.riotSfxCooldown - dt);
@@ -4304,6 +4699,66 @@ function render() {
     ctx.beginPath();
     ctx.arc(px, py, r, player.swingAngle - 0.75, player.swingAngle + 0.75);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Alien Tractor Beams, Scan Radar Rings & UFO Sky Beams (drawn above night veil so they glow!)
+  for (const p of peds) {
+    if (p.specialType !== "alien" || p.downTimer > 0) continue;
+    const ax = Math.round(p.x - camX);
+    const ay = Math.round(p.y - camY);
+    if (p.scanTimer > 0 && ax >= -32 && ax <= VIEW_W + 32 && ay >= -32 && ay <= VIEW_H + 32) {
+      const r = 8 + ((1.6 - p.scanTimer) * 26) % 24;
+      ctx.save();
+      ctx.strokeStyle = PAL.cyanGl;
+      ctx.globalAlpha = 0.65 * (1 - (r - 8) / 24);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(ax, ay - 6, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (p.abductTarget) {
+      const vx = Math.round(p.abductTarget.x - camX);
+      const vy = Math.round(p.abductTarget.y - camY);
+      const vAirY = Math.round(vy - (p.abductTarget.airZ || 0) - 5);
+      ctx.save();
+      // Vertical UFO tractor cone over victim
+      ctx.fillStyle = "rgba(168, 242, 232, 0.24)";
+      ctx.beginPath();
+      ctx.moveTo(vx - 3, 0);
+      ctx.lineTo(vx + 3, 0);
+      ctx.lineTo(vx + 11, vy + 2);
+      ctx.lineTo(vx - 11, vy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 212, 120, 0.35)";
+      ctx.fillRect(vx - 1, 0, 2, vy);
+      // Energy tether from Alien's hands to levitating victim
+      ctx.strokeStyle = Math.floor(gs.time * 16) % 2 === 0 ? PAL.cyanGl : PAL.magenta;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay - 7);
+      ctx.lineTo(vx, vAirY);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  for (const bm of gs.alienBeams) {
+    const bx = Math.round(bm.x - camX);
+    const by = Math.round(bm.y - camY);
+    if (bx < -24 || bx > VIEW_W + 24) continue;
+    const t = Math.max(0, bm.timer / bm.maxTimer);
+    const w = Math.max(2, Math.round(bm.width * t));
+    ctx.save();
+    ctx.globalAlpha = 0.55 * t;
+    ctx.fillStyle = bm.color || PAL.cyanGl;
+    ctx.fillRect(bx - Math.round(w * 0.5), 0, w, Math.max(0, by + 2));
+    ctx.fillStyle = PAL.cream;
+    ctx.fillRect(bx - 1, 0, 2, Math.max(0, by + 2));
+    ctx.beginPath();
+    ctx.ellipse(bx, by, w * 0.7, w * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 

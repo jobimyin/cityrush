@@ -626,6 +626,8 @@ function launchPersonFromCar(person, car, spd) {
 
 export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPedFlee = null) {
   for (const p of peds) {
+    // Being levitated by an Alien tractor beam -> skip normal gravity & movement!
+    if (p.abductedBy) continue;
     // Stream pedestrians around the player so every Taichung district stays lively
     // (Skip streaming for active World Event participants so gatherings stay at their landmark)
     if (!p.eventId && Math.hypot(p.x - player.x, p.y - player.y) > 390) {
@@ -885,6 +887,7 @@ export function spawnPatrolCops(world, centerX, centerY, count = 2) {
 
 export function updatePatrolCops(cops, dt, world, cars, player, wantedLevel, wantedZone, onHitCop) {
   for (const cop of cops) {
+    if (cop.abductedBy) continue;
     if (cop.alertTimer > 0) cop.alertTimer = Math.max(0, cop.alertTimer - dt);
     if (cop.hitCooldown > 0) cop.hitCooldown -= dt;
 

@@ -440,6 +440,25 @@ export class SoundEngine {
     setTimeout(() => this.playTone(92, 54, 0.16, "square", 0.06), 70);
   }
 
+  playAlienBeam() {
+    // Classic UFO warbling tractor-beam shimmer
+    this.playTone(420, 760, 0.14, "sine", 0.06);
+    setTimeout(() => this.playTone(740, 460, 0.14, "sine", 0.055), 110);
+    setTimeout(() => this.playTone(480, 880, 0.16, "triangle", 0.05), 220);
+  }
+
+  playAlienTeleport() {
+    // Crisp sci-fi warp blink chirp
+    this.playTone(320, 1240, 0.09, "triangle", 0.07);
+    setTimeout(() => this.playTone(1180, 520, 0.11, "sine", 0.055), 75);
+  }
+
+  playAlienAbduct() {
+    // Rising UFO "whoosh-up!" beam-away sweep
+    this.playTone(280, 1420, 0.32, "sine", 0.075);
+    setTimeout(() => this.playTone(560, 1680, 0.22, "triangle", 0.05), 90);
+  }
+
   playCameraFlash() {
     // Crisp camera shutter click + double strobe capacitor chirp
     this.playTone(1450, 420, 0.045, "square", 0.07);
