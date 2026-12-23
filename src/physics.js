@@ -33,6 +33,9 @@ export function rightVec(angle) {
 
 export function stepCarPhysics(car, input, dt, world, onCrash, onDrift) {
   const spec = CAR_SPECS[car.type] || CAR_SPECS.car_sedan_teal;
+  const up = car.upgrades;
+  const effMaxSpeed = up && up.speed ? spec.maxSpeed * (1 + up.speed * 0.14) : spec.maxSpeed;
+  const effAccel = up && up.accel ? spec.accel * (1 + up.accel * 0.18) : spec.accel;
   const fwd = forwardVec(car.angle);
   const right = rightVec(car.angle);
 
@@ -46,12 +49,12 @@ export function stepCarPhysics(car, input, dt, world, onCrash, onDrift) {
 
   // Throttle / brake / reverse
   if (effThrottle > 0) {
-    vFwd += spec.accel * effThrottle * dt;
+    vFwd += effAccel * effThrottle * dt;
   } else if (effThrottle < 0) {
     if (vFwd > 8) {
       vFwd -= spec.brake * (-effThrottle) * dt;
     } else {
-      vFwd += spec.accel * 0.55 * effThrottle * dt;
+      vFwd += effAccel * 0.55 * effThrottle * dt;
     }
   } else {
     // Natural rolling drag
@@ -65,8 +68,8 @@ export function stepCarPhysics(car, input, dt, world, onCrash, onDrift) {
   }
 
   // Clamp speed
-  const maxRev = -spec.maxSpeed * 0.42;
-  if (vFwd > spec.maxSpeed) vFwd = spec.maxSpeed;
+  const maxRev = -effMaxSpeed * 0.42;
+  if (vFwd > effMaxSpeed) vFwd = effMaxSpeed;
   if (vFwd < maxRev) vFwd = maxRev;
 
   // Speed-sensitive steering (reverses direction when backing up)

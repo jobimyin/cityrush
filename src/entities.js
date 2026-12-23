@@ -1,5 +1,5 @@
 // Entities: Player, Traffic & Police Vehicles, Pedestrians, Black Market Dealer, Weapons, Skid Marks & Particles
-import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
+import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261256";
 import { PAL } from "./palette.js";
 
 export const WEAPON_ORDER = ["fist", "bat", "pistol", "smg", "grenade"];

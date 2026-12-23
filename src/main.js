@@ -2,7 +2,7 @@
 import { loadAllAssets } from "./assets.js?v=20261255";
 import { SoundEngine } from "./audio.js?v=20261255";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
-import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
+import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261256";
 import {
   WEAPONS,
   WEAPON_ORDER,
@@ -29,8 +29,8 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261255";
-import { drawHud } from "./hud.js?v=20261252";
+} from "./entities.js?v=20261256";
+import { drawHud } from "./hud.js?v=20261256";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -215,6 +215,117 @@ const touchInput = {
   menuNavCooldown: 0,
 };
 
+const GARAGE_MAX_LV = 3;
+const GARAGE_UPGRADE_PRICES = [400, 800, 1400];
+
+function getCarRepairCost(car) {
+  if (!car) return 0;
+  const missing = car.maxHp - car.hp;
+  if (!car.wrecked && missing <= 0) return 0;
+  return car.wrecked ? 250 : Math.min(200, Math.max(60, Math.round(missing * 1.8)));
+}
+
+function getGarageRows(car) {
+  if (!car) return [];
+  const up = car.upgrades || { armor: 0, accel: 0, speed: 0 };
+  const repairCost = getCarRepairCost(car);
+  return [
+    {
+      id: "repair",
+      key: "1",
+      name: "REPAIR CAR",
+      stat: `${Math.round(car.hp)}/${Math.round(car.maxHp)} HP`,
+      price: repairCost,
+      full: repairCost <= 0,
+      maxed: false,
+    },
+    {
+      id: "armor",
+      key: "2",
+      name: "ARMOR +HP",
+      stat: `LV ${up.armor}/${GARAGE_MAX_LV}`,
+      price: GARAGE_UPGRADE_PRICES[up.armor] || 0,
+      full: false,
+      maxed: up.armor >= GARAGE_MAX_LV,
+    },
+    {
+      id: "accel",
+      key: "3",
+      name: "TURBO ACC",
+      stat: `LV ${up.accel}/${GARAGE_MAX_LV}`,
+      price: GARAGE_UPGRADE_PRICES[up.accel] || 0,
+      full: false,
+      maxed: up.accel >= GARAGE_MAX_LV,
+    },
+    {
+      id: "speed",
+      key: "4",
+      name: "ENGINE SPD",
+      stat: `LV ${up.speed}/${GARAGE_MAX_LV}`,
+      price: GARAGE_UPGRADE_PRICES[up.speed] || 0,
+      full: false,
+      maxed: up.speed >= GARAGE_MAX_LV,
+    },
+  ];
+}
+
+function buyGarageItem(keyStr) {
+  const gs = gameState;
+  if (!gs || !gs.garageOpen || !gs.garageCar) return;
+  const car = gs.garageCar;
+  const rows = getGarageRows(car);
+  const row = rows.find((r) => r.key === keyStr);
+  if (!row) return;
+
+  if (row.full) {
+    showToast("CAR IS ALREADY AT FULL HP!", PAL.cyan, 1.4);
+    return;
+  }
+  if (row.maxed) {
+    showToast(`${row.name} ALREADY MAX LV!`, PAL.cyan, 1.4);
+    return;
+  }
+  if (gs.cash < row.price) {
+    sound.playEmptyClick();
+    showToast(`NEED $${row.price}!`, PAL.magenta, 1.5);
+    return;
+  }
+
+  gs.cash -= row.price;
+  if (!car.upgrades) car.upgrades = { armor: 0, accel: 0, speed: 0 };
+  const spec = CAR_SPECS[car.type] || CAR_SPECS.car_sedan_teal;
+
+  if (row.id === "repair") {
+    car.hp = car.maxHp;
+    car.wrecked = false;
+    car.exploded = false;
+    car.explodeTimer = 0;
+    car.wreckTimer = 0;
+    showToast(`CAR REPAIRED! -$${row.price}`, PAL.gold, 2.0);
+  } else if (row.id === "armor") {
+    car.upgrades.armor++;
+    const oldMax = car.maxHp;
+    car.maxHp = Math.round(spec.maxHp * (1 + car.upgrades.armor * 0.25));
+    car.hp = Math.min(car.maxHp, car.hp + (car.maxHp - oldMax));
+    showToast(`ARMOR LV${car.upgrades.armor}! MAX HP ${car.maxHp}`, PAL.cyanGl, 2.0);
+  } else if (row.id === "accel") {
+    car.upgrades.accel++;
+    const newAcc = Math.round(spec.accel * (1 + car.upgrades.accel * 0.18));
+    showToast(`TURBO LV${car.upgrades.accel}! ACCEL ${newAcc}`, PAL.gold, 2.0);
+  } else if (row.id === "speed") {
+    car.upgrades.speed++;
+    const newSpd = Math.round(spec.maxSpeed * (1 + car.upgrades.speed * 0.14));
+    showToast(`ENGINE LV${car.upgrades.speed}! TOP SPD ${newSpd}`, PAL.orange, 2.0);
+  }
+
+  sound.playRepair();
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    spawnParticle(car.x, car.y - 4, Math.cos(a) * 40, Math.sin(a) * 40, k % 2 ? PAL.gold : PAL.cyanGl, 0.5, 2);
+  }
+  gs.garageRows = getGarageRows(car);
+}
+
 function handleMenuNav(dir) {
   if (!gameState) return false;
   if (gameState.settingsMenuOpen) {
@@ -252,6 +363,12 @@ function handleMenuNav(dir) {
     else if (dir === "down") gameState.shopIdx = (gameState.shopIdx + 1) % n;
     return true;
   }
+  if (gameState.garageOpen) {
+    const n = 4;
+    if (dir === "up") gameState.garageIdx = (gameState.garageIdx - 1 + n) % n;
+    else if (dir === "down") gameState.garageIdx = (gameState.garageIdx + 1) % n;
+    return true;
+  }
   return false;
 }
 
@@ -270,6 +387,10 @@ function handleMenuConfirm() {
     if (item) buyBlackMarketItem(item.key);
     return true;
   }
+  if (gameState.garageOpen) {
+    buyGarageItem(String((gameState.garageIdx || 0) + 1));
+    return true;
+  }
   return false;
 }
 
@@ -278,6 +399,7 @@ function closeActiveOverlay() {
   if (gameState.settingsMenuOpen) { gameState.settingsMenuOpen = false; return true; }
   if (gameState.cheatMenuOpen) { gameState.cheatMenuOpen = false; return true; }
   if (gameState.shopOpen) { gameState.shopOpen = false; return true; }
+  if (gameState.garageOpen) { gameState.garageOpen = false; return true; }
   if (showFullMap) { showFullMap = false; return true; }
   return false;
 }
@@ -317,6 +439,7 @@ window.addEventListener("keydown", (e) => {
       if (gameState.settingsMenuOpen) {
         gameState.cheatMenuOpen = false;
         gameState.shopOpen = false;
+        gameState.garageOpen = false;
         showFullMap = false;
       }
     }
@@ -329,13 +452,14 @@ window.addEventListener("keydown", (e) => {
       if (gameState.cheatMenuOpen) {
         gameState.settingsMenuOpen = false;
         gameState.shopOpen = false;
+        gameState.garageOpen = false;
         showFullMap = false;
       }
     }
     return;
   }
-  // Settings / Cheat / Shop Menu navigation & adjustment
-  if (gameState && (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen)) {
+  // Settings / Cheat / Shop / Garage Menu navigation & adjustment
+  if (gameState && (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen || gameState.garageOpen)) {
     if (k === "escape") {
       closeActiveOverlay();
       return;
@@ -352,7 +476,7 @@ window.addEventListener("keydown", (e) => {
   if (!keys[k] && k === "q") justPressedQ = true;
   if (!keys[k] && k === "h") justPressedH = true;
   if (!keys[k] && k === "n") {
-    if (gameState && !gameState.busted && !gameState.wasted && !gameState.cheatMenuOpen && !gameState.settingsMenuOpen && !gameState.shopOpen) {
+    if (gameState && !gameState.busted && !gameState.wasted && !gameState.cheatMenuOpen && !gameState.settingsMenuOpen && !gameState.shopOpen && !gameState.garageOpen) {
       const label = sound.cycleRadio(1);
       sound.playTone(580, 720, 0.05, "triangle", 0.04, "sfx");
       showToast(`RADIO: ${label}`, label === "OFF" ? PAL.concMd : PAL.gold, 1.8);
@@ -361,12 +485,16 @@ window.addEventListener("keydown", (e) => {
   if (!keys[k] && (k === "j" || k === " ")) justPressedAttack = true;
   if (!keys[k] && ["1", "2", "3", "4", "5"].includes(k)) justPressedDigit = k;
   if (!keys[k] && k === "escape") {
-    if (gameState && gameState.shopOpen) gameState.shopOpen = false;
-    else showFullMap = false;
+    if (gameState && (gameState.shopOpen || gameState.garageOpen)) {
+      gameState.shopOpen = false;
+      gameState.garageOpen = false;
+    } else showFullMap = false;
   }
   if (!keys[k] && k === "tab") {
-    if (gameState && gameState.shopOpen) gameState.shopOpen = false;
-    else showFullMap = !showFullMap;
+    if (gameState && (gameState.shopOpen || gameState.garageOpen)) {
+      gameState.shopOpen = false;
+      gameState.garageOpen = false;
+    } else showFullMap = !showFullMap;
   }
   if (!keys[k] && k === "m") {
     const muted = sound.toggleMute();
@@ -1865,6 +1993,10 @@ function initGame(assets) {
     grenades: [],
     shopOpen: false,
     shopIdx: 0,
+    garageOpen: false,
+    garageIdx: 0,
+    garageCar: null,
+    garageRows: null,
     cheats: { godMode: false, noWanted: false, infAmmo: false, riotMode: false },
     riotSfxCooldown: 0,
     cheatMenuOpen: false,
@@ -3572,11 +3704,30 @@ function update(dt) {
     }
   }
 
-  // Handle Digit Keys (1-5): Buy in Black Market if shop is open, else switch weapon
+  // Close Garage if player drives/walks away from Repair Shop or car explodes
+  if (gs.garageOpen) {
+    const r = world.repairShop;
+    if (
+      !r ||
+      !gs.garageCar ||
+      gs.garageCar.exploded ||
+      Math.hypot(player.x - r.serviceX, player.y - r.serviceY) > r.serviceRadius + 24
+    ) {
+      gs.garageOpen = false;
+      gs.garageCar = null;
+      gs.garageRows = null;
+    } else {
+      gs.garageRows = getGarageRows(gs.garageCar);
+    }
+  }
+
+  // Handle Digit Keys (1-5): Buy in Black Market / Garage if open, else switch weapon
   if (justPressedDigit) {
     const dig = justPressedDigit;
     justPressedDigit = null;
-    if (gs.shopOpen) {
+    if (gs.garageOpen) {
+      buyGarageItem(dig);
+    } else if (gs.shopOpen) {
       buyBlackMarketItem(dig);
     } else {
       const wId = WEAPON_ORDER[Number(dig) - 1];
@@ -3624,7 +3775,7 @@ function update(dt) {
   }
 
   // Input axes (paused while Cheat, Settings, or Shop Menu is open)
-  const menuBlock = gs.cheatMenuOpen || gs.settingsMenuOpen || gs.shopOpen;
+  const menuBlock = gs.cheatMenuOpen || gs.settingsMenuOpen || gs.shopOpen || gs.garageOpen;
   if (touchInput.menuNavCooldown > 0) touchInput.menuNavCooldown = Math.max(0, touchInput.menuNavCooldown - dt);
   if (menuBlock && touchInput.menuNavCooldown <= 0) {
     if (touchInput.up) { handleMenuNav("up"); touchInput.menuNavCooldown = 0.22; }
@@ -3745,21 +3896,13 @@ function update(dt) {
         }
       }
       if (targetCar && !targetCar.exploded) {
-        const missing = targetCar.maxHp - targetCar.hp;
-        if (!targetCar.wrecked && missing <= 0) {
-          gs.servicePrompt = { type: "repair", canUse: false, text: "AUTO REPAIR: CAR MINT", color: PAL.gold };
-        } else {
-          const cost = targetCar.wrecked ? 250 : Math.min(200, Math.max(60, Math.round(missing * 1.8)));
-          const canUse = gs.cash >= cost;
-          gs.servicePrompt = {
-            type: "repair",
-            canUse,
-            cost,
-            car: targetCar,
-            text: canUse ? `[R] REPAIR CAR -$${cost}` : `REPAIR NEEDS $${cost}`,
-            color: canUse ? PAL.gold : PAL.magenta,
-          };
-        }
+        gs.servicePrompt = {
+          type: "repair",
+          canUse: true,
+          car: targetCar,
+          text: gs.garageOpen ? "[1-4] BUY  [R/ESC] CLOSE" : "[R] GARAGE (REPAIR / TUNE)",
+          color: PAL.orange,
+        };
       } else {
         gs.servicePrompt = { type: "repair", canUse: false, text: "DRIVE CAR INTO REPAIR BAY", color: PAL.concLt };
       }
@@ -3799,26 +3942,24 @@ function update(dt) {
       }
     } else if (sp && sp.type === "repair") {
       if (sp.canUse && sp.car) {
-        gs.cash -= sp.cost;
-        sp.car.hp = sp.car.maxHp;
-        sp.car.wrecked = false;
-        sp.car.exploded = false;
-        sp.car.explodeTimer = 0;
-        sp.car.wreckTimer = 0;
-        sound.playRepair();
-        showToast(`CAR REPAIRED! -$${sp.cost}`, PAL.gold, 2.2);
-        for (let k = 0; k < 14; k++) {
-          const a = (k / 14) * Math.PI * 2;
-          spawnParticle(sp.car.x, sp.car.y - 4, Math.cos(a) * 40, Math.sin(a) * 40, k % 2 ? PAL.gold : PAL.cyanGl, 0.5, 2);
+        gs.garageOpen = !gs.garageOpen;
+        if (gs.garageOpen) {
+          const spec = CAR_SPECS[sp.car.type] || CAR_SPECS.car_sedan_teal;
+          sp.car.displayName = spec.name || "VEHICLE";
+          gs.garageCar = sp.car;
+          gs.garageIdx = 0;
+          gs.garageRows = getGarageRows(sp.car);
+          gs.shopOpen = false;
+          gs.cheatMenuOpen = false;
+          gs.settingsMenuOpen = false;
+          showFullMap = false;
         }
-      } else if (sp.cost) {
-        showToast(`NEED $${sp.cost} TO REPAIR!`, PAL.magenta, 1.8);
       }
     }
   }
 
   // On-foot weapon firing / melee / grenade throw (Space, J, Touch ATK, or Left Mouse Click)
-  if (!player.car && !gs.shopOpen && !gs.cheatMenuOpen && !gs.settingsMenuOpen && !showFullMap) {
+  if (!player.car && !gs.shopOpen && !gs.garageOpen && !gs.cheatMenuOpen && !gs.settingsMenuOpen && !showFullMap) {
     const curW = WEAPONS[player.weapon] || WEAPONS.fist;
     const mouseTrigger = justMouseDown || (curW.auto && mouseDown);
     const keyTrigger = justPressedAttack || (curW.auto && (keys["j"] || keys[" "] || touchInput.attack));
@@ -5397,7 +5538,7 @@ function isFullscreenActive() {
 
 function syncTouchUi(gs) {
   if (!isTouchDevice || !gs || !touchDom.atk) return;
-  const inMenu = !!(gs.settingsMenuOpen || gs.cheatMenuOpen || gs.shopOpen);
+  const inMenu = !!(gs.settingsMenuOpen || gs.cheatMenuOpen || gs.shopOpen || gs.garageOpen);
   const inOverlay = inMenu || showFullMap;
   const inCar = !!gs.player.car;
   const hasPrompt = !!(gs.servicePrompt && !inOverlay);
@@ -5545,7 +5686,7 @@ function setupTouchControls() {
     touchDom.atk,
     () => {
       if (!gameState) return;
-      if (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen) {
+      if (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen || gameState.garageOpen) {
         handleMenuConfirm();
       } else if (gameState.player.car) {
         touchInput.gas = true;
@@ -5584,6 +5725,7 @@ function setupTouchControls() {
   bindTouchBtn(touchDom.map, () => {
     if (!gameState || gameState.busted || gameState.wasted) return;
     if (gameState.shopOpen) gameState.shopOpen = false;
+    if (gameState.garageOpen) gameState.garageOpen = false;
     gameState.settingsMenuOpen = false;
     gameState.cheatMenuOpen = false;
     showFullMap = !showFullMap;
@@ -5594,6 +5736,7 @@ function setupTouchControls() {
     if (gameState.settingsMenuOpen) {
       gameState.cheatMenuOpen = false;
       gameState.shopOpen = false;
+      gameState.garageOpen = false;
       showFullMap = false;
     }
   });
@@ -5603,6 +5746,7 @@ function setupTouchControls() {
     if (gameState.cheatMenuOpen) {
       gameState.settingsMenuOpen = false;
       gameState.shopOpen = false;
+      gameState.garageOpen = false;
       showFullMap = false;
     }
   });

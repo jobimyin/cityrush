@@ -74,6 +74,10 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     dealer,
     shopOpen,
     shopIdx = 0,
+    garageOpen,
+    garageIdx = 0,
+    garageCar,
+    garageRows,
     cheats,
     cheatMenuOpen,
     cheatMenuIdx,
@@ -626,6 +630,51 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
 
     const footer = "[1-5/OK] BUY   [R/ESC] CLOSE";
     drawPixelText(ctx, footer, Math.round((viewW - measurePixelText(footer, 1)) * 0.5), sy + sh - 11, PAL.concMd, 1);
+  }
+
+  // --- 9.55 AUTO REPAIR & TUNING GARAGE OVERLAY ---
+  if (garageOpen && garageCar && garageRows && !busted && !wasted && !showFullMap) {
+    ctx.fillStyle = "rgba(13, 11, 26, 0.74)";
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const gw = 216;
+    const gh = 94;
+    const gx = Math.round((viewW - gw) * 0.5);
+    const gy = Math.round((viewH - gh) * 0.5);
+
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.strokeStyle = PAL.orange;
+    ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+
+    const carTitle = `GARAGE: ${garageCar.displayName || "VEHICLE"}`;
+    drawPixelText(ctx, carTitle, gx + 8, gy + 7, PAL.orange, 1);
+    const cashTxt = `CASH $${cash}`;
+    drawPixelText(ctx, cashTxt, gx + gw - measurePixelText(cashTxt, 1) - 8, gy + 7, PAL.gold, 1);
+
+    ctx.fillStyle = PAL.concDk;
+    ctx.fillRect(gx + 6, gy + 16, gw - 12, 1);
+
+    garageRows.forEach((row, idx) => {
+      const ry = gy + 21 + idx * 14;
+      const sel = idx === garageIdx;
+      if (sel) {
+        ctx.fillStyle = "rgba(227, 136, 84, 0.24)";
+        ctx.fillRect(gx + 5, ry - 2, gw - 10, 10);
+      }
+      const isDone = row.maxed || row.full;
+      const canAfford = !isDone && cash >= row.price;
+      const rowCol = isDone ? PAL.cyan : sel ? PAL.gold : canAfford ? PAL.cream : PAL.concDk;
+      const priceStr = row.full ? "FULL" : row.maxed ? "MAX" : `$${row.price}`;
+      const priceCol = isDone ? PAL.cyan : canAfford ? PAL.gold : PAL.magenta;
+
+      drawPixelText(ctx, `${sel ? ">" : " "}[${row.key}] ${row.name}`, gx + 6, ry, rowCol, 1);
+      drawPixelText(ctx, row.stat, gx + 104, ry, PAL.concMd, 1);
+      drawPixelText(ctx, priceStr, gx + gw - measurePixelText(priceStr, 1) - 8, ry, priceCol, 1);
+    });
+
+    const gfoot = "[1-4/OK] BUY   [R/ESC] CLOSE";
+    drawPixelText(ctx, gfoot, Math.round((viewW - measurePixelText(gfoot, 1)) * 0.5), gy + gh - 11, PAL.concMd, 1);
   }
 
   // --- 9.6 CHEAT ACTIVE BADGE & CHEAT MENU OVERLAY ---
