@@ -1472,6 +1472,116 @@ function createComicMuseumStack() {
   return { canvas: c, slices };
 }
 
+function createArtMuseumStack() {
+  // 國立台灣美術館 (National Taiwan Museum of Fine Arts): wide modernist sandstone/cream gallery wings + glass atrium + rooftop skylights
+  const fw = 40;
+  const fh = 30;
+  const slices = 18;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Wide marble sculpture plaza & reflecting pool steps
+  for (let z = 0; z <= 1; z++) {
+    px(z, 1, 2, 38, 26, PAL.ink);
+    px(z, 2, 3, 36, 24, z === 0 ? PAL.concMd : PAL.concLt);
+    px(z, 14, 24, 12, 3, PAL.cyan); // front reflecting pool accent
+  }
+
+  // z=2..11: Wide stepped modernist sandstone/cream museum wings + recessed central glass gallery hall
+  for (let z = 2; z <= 11; z++) {
+    // Left & right massive geometric exhibition wings
+    px(z, 2, 4, 36, 20, PAL.ink);
+    px(z, 3, 5, 34, 18, z % 2 === 0 ? PAL.sand : PAL.cream);
+    // Central recessed glass atrium facade facing south & north
+    px(z, 13, 5, 14, 18, PAL.glassDk);
+    px(z, 14, 22, 12, 1, z % 2 === 0 ? PAL.cyanGl : PAL.skyRef);
+    px(z, 14, 5, 12, 1, PAL.skyRef);
+    // Horizontal modernist shadow grooves on sandstone wings
+    if (z === 5 || z === 9) {
+      px(z, 3, 22, 10, 1, PAL.wood);
+      px(z, 27, 22, 10, 1, PAL.wood);
+    }
+  }
+
+  // z=12..17: Stepped upper gallery pavilion & geometric glass skylights
+  for (let z = 12; z <= 17; z++) {
+    const ins = Math.floor((z - 11) * 0.8);
+    px(z, 6 + ins, 7 + ins, 28 - ins * 2, 14 - ins * 2, PAL.ink);
+    px(z, 7 + ins, 8 + ins, 26 - ins * 2, 12 - ins * 2, z >= 15 ? PAL.concLt : PAL.cream);
+    if (z >= 14) {
+      // Iconic sawtooth museum skylights
+      px(z, 12, 11, 5, 6, PAL.cyanGl);
+      px(z, 23, 11, 5, 6, PAL.cyanGl);
+    }
+  }
+
+  return { canvas: c, slices };
+}
+
+function createAseanSquareStack() {
+  // 東協廣場 (ASEAN Square / 第一廣場): iconic Taichung multi-story commercial plaza tower with golden/teal facade & vibrant neon signage
+  const fw = 38;
+  const fh = 28;
+  const slices = 22;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..6: Bustling wide commercial shopping podium + glowing arcade entrances
+  for (let z = 0; z <= 6; z++) {
+    px(z, 2, 3, 34, 22, PAL.ink);
+    px(z, 3, 4, 32, 20, z % 2 === 0 ? PAL.sand : PAL.concLt);
+    for (let wx = 5; wx <= 31; wx += 4) {
+      px(z, wx, 23, 2, 1, z <= 4 ? PAL.gold : PAL.cyan);
+      px(z, wx, 4, 2, 1, PAL.skyRef);
+    }
+    // Vibrant Southeast-Asian market neon marquee band at z=5..6
+    if (z === 5 || z === 6) {
+      px(z, 4, 23, 30, 1, z === 5 ? PAL.magenta : PAL.cyanGl);
+      px(z, 4, 4, 30, 1, PAL.gold);
+    }
+  }
+
+  // z=7..19: Stepped commercial plaza upper tower (warm ochre/cream piers + deep teal glass curtain)
+  for (let z = 7; z <= 19; z++) {
+    px(z, 5, 5, 28, 18, PAL.ink);
+    px(z, 6, 6, 26, 16, PAL.tealDk);
+    // Warm golden-sand structural columns
+    px(z, 6, 6, 3, 16, PAL.sand);
+    px(z, 29, 6, 3, 16, PAL.sand);
+    px(z, 17, 6, 4, 16, PAL.orange);
+    // Glowing office/shop windows
+    for (let wx = 10; wx <= 26; wx += 4) {
+      if (wx >= 16 && wx <= 20) continue;
+      const lit = (wx + z) % 3 === 0;
+      px(z, wx, 21, 2, 1, lit ? PAL.gold : PAL.cyan);
+      px(z, wx, 6, 2, 1, lit ? PAL.gold : PAL.skyRef);
+    }
+  }
+
+  // z=20..21: Rooftop billboard crown & colorful plaza signage
+  px(20, 7, 7, 24, 14, PAL.ink);
+  px(20, 8, 8, 22, 12, PAL.concMd);
+  px(20, 9, 18, 20, 2, PAL.magenta);
+  px(21, 10, 18, 18, 2, PAL.gold);
+  px(21, 12, 10, 14, 6, PAL.cyan);
+
+  return { canvas: c, slices };
+}
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1533,6 +1643,10 @@ export async function loadAllAssets() {
   stacks.bldg_le_meridien = new StackCache(meridienStack.canvas, meridienStack.slices, true);
   const comicStack = createComicMuseumStack();
   stacks.bldg_comic_museum = new StackCache(comicStack.canvas, comicStack.slices, true);
+  const artStack = createArtMuseumStack();
+  stacks.bldg_art_museum = new StackCache(artStack.canvas, artStack.slices, true);
+  const aseanStack = createAseanSquareStack();
+  stacks.bldg_asean_square = new StackCache(aseanStack.canvas, aseanStack.slices, true);
 
   const tiles = {};
   await Promise.all(

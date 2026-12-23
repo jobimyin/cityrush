@@ -613,6 +613,35 @@ export class World {
           continue;
         }
 
+        // P. National Taiwan Museum of Fine Arts (美術館) at South end of Calligraphy Greenway: bcol=5, brow=5
+        if (bcol === 5 && brow === 5) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_GRASS);
+          this.fillBlockGround(bx0 + 1, by1 - 1, bx1 - 1, by1, T_SIDEWALK);
+          const amx = cxTile * TILE;
+          const amy = cyTile * TILE;
+          this.addBuilding("bldg_art_museum", amx, amy, 38, 26);
+          this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.2) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.2) * TILE);
+          this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "ART MUSEUM", x: amx, y: amy, offsetY: -32 });
+          continue;
+        }
+
+        // Q. ASEAN Square (東協廣場) in historic Central District near Taichung Station: bcol=9, brow=3
+        if (bcol === 9 && brow === 3) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const asx = cxTile * TILE;
+          const asy = cyTile * TILE;
+          this.addBuilding("bldg_asean_square", asx, asy, 36, 24);
+          this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by1 + 0.3) * TILE);
+          this.addProp("prop_neonsign", (bx1 - 0.4) * TILE, (by1 + 0.3) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
+          this.landmarks.push({ name: "ASEAN SQUARE", x: asx, y: asy, offsetY: -34 });
+          continue;
+        }
+
         // --- STANDARD DISTRICT BLOCKS ---
         this.populateDistrictBlock(dist.id, bx0, by0, bx1, by1, bcol, brow);
       }
