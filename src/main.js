@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261249";
+} from "./entities.js?v=20261250";
 import { drawHud } from "./hud.js?v=20261246";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -3457,7 +3457,7 @@ function update(dt) {
       }
       if (!beingBusted) {
         for (const cop of gs.patrolCops) {
-          if (cop.state === "chase" && Math.hypot(cop.x - player.x, cop.y - player.y) < 22) {
+          if (cop.state === "chase" && (cop.airZ || 0) <= 0 && Math.hypot(cop.x - player.x, cop.y - player.y) < 22) {
             beingBusted = true;
             break;
           }

@@ -594,7 +594,7 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
         p.airZ = 0;
         p.airVz = 0;
         p.tumbleAngle = 0;
-        p.injured = true;
+        if (p.hp < p.maxHp) p.injured = true;
         if (p.hp <= 0 || p.state === "down") {
           p.state = "down";
           p.downTimer = Math.max(p.downTimer || 0, 7.5);
@@ -849,7 +849,7 @@ export function updatePatrolCops(cops, dt, world, cars, player, wantedLevel, wan
         cop.airZ = 0;
         cop.airVz = 0;
         cop.tumbleAngle = 0;
-        cop.injured = true;
+        if (cop.hp < cop.maxHp) cop.injured = true;
         if (cop.hp <= 0 || cop.state === "down") {
           cop.state = "down";
           cop.downTimer = Math.max(cop.downTimer || 0, 8.5);
