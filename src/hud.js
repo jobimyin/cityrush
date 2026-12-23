@@ -87,6 +87,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     audioSettings,
     carryingContraband,
     contrabandRadius,
+    worldEvents,
   } = state;
 
   const mapImg = getMapCanvas(world);
@@ -281,6 +282,19 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     if (bmx >= rx - 2 && bmx <= rx + rw + 2 && bmy >= ry - 2 && bmy <= ry + rh + 2) {
       ctx.fillStyle = Math.floor(time * 5) % 2 === 0 ? PAL.magenta : PAL.gold;
       ctx.fillRect(Math.round(bmx - 1), Math.round(bmy - 1), 3, 3);
+    }
+  }
+
+  // Active Special NPC world events on radar
+  if (worldEvents && worldEvents.length > 0) {
+    for (const ev of worldEvents) {
+      if (ev.kind !== "special_npc") continue;
+      const ex = rx + (ev.x / TILE - viewTx0);
+      const ey = ry + (ev.y / TILE - viewTy0);
+      if (ex >= rx - 2 && ex <= rx + rw + 2 && ey >= ry - 2 && ey <= ry + rh + 2) {
+        ctx.fillStyle = Math.floor(time * 6) % 2 === 0 ? (ev.color || PAL.cyan) : PAL.cream;
+        ctx.fillRect(Math.round(ex - 1), Math.round(ey - 1), 3, 3);
+      }
     }
   }
 
@@ -528,9 +542,9 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
       drawPixelText(ctx, bmLabel, bmLx, bmLy, PAL.magenta, 1, PAL.ink);
     }
 
-    // Active Random World Events on Full Map (Gatherings & Parades)
-    if (gs.worldEvents && gs.worldEvents.length > 0) {
-      for (const ev of gs.worldEvents) {
+    // Active Random World Events on Full Map (Gatherings, Parades & Special NPCs)
+    if (worldEvents && worldEvents.length > 0) {
+      for (const ev of worldEvents) {
         const ex = Math.round(mx + ev.x / TILE);
         const ey = Math.round(my + ev.y / TILE);
         const evCol = ev.color || PAL.gold;

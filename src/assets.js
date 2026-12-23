@@ -384,6 +384,98 @@ function createOldWomanSheet() {
   return c;
 }
 
+function createZombieSheet() {
+  const c = document.createElement("canvas");
+  c.width = 40;
+  c.height = 56;
+  const g = c.getContext("2d");
+  // Classic Western slow shambling zombie: sickly pale teal-green skin, hollow dark eyes,
+  // tattered dark coat with crimson stains, and outstretched reaching arms!
+  for (let dir = 0; dir < 4; dir++) {
+    for (let f = 0; f < 4; f++) {
+      const ox = f * 10;
+      const oy = dir * 14;
+      const shambleL = f === 1 ? -1 : 0;
+      const shambleR = f === 3 ? -1 : 0;
+      const hunch = f % 2 === 1 ? 1 : 0;
+
+      // Messy ragged hair + pale undead head
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 2, oy + 1 + hunch, 6, 5);
+      g.fillStyle = PAL.teal;
+      g.fillRect(ox + 3, oy + 1 + hunch, 4, 5);
+      g.fillStyle = PAL.cyan;
+      g.fillRect(ox + 3, oy + 2 + hunch, 4, 3);
+      // Patchy dark hair tufts
+      g.fillStyle = PAL.shadow;
+      g.fillRect(ox + 2, oy + 1 + hunch, 2, 2);
+      g.fillRect(ox + 6, oy + 1 + hunch, 2, 1);
+      if (dir !== 1) {
+        // Sunken hollow dark eye sockets & grimace
+        g.fillStyle = PAL.ink;
+        if (dir === 0) {
+          g.fillRect(ox + 3, oy + 3 + hunch, 1, 1);
+          g.fillRect(ox + 6, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.crimDk;
+          g.fillRect(ox + 4, oy + 5 + hunch, 2, 1);
+        } else if (dir === 2) {
+          g.fillRect(ox + 3, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.crimDk;
+          g.fillRect(ox + 3, oy + 5 + hunch, 2, 1);
+        } else {
+          g.fillRect(ox + 6, oy + 3 + hunch, 1, 1);
+          g.fillStyle = PAL.crimDk;
+          g.fillRect(ox + 5, oy + 5 + hunch, 2, 1);
+        }
+      } else {
+        g.fillStyle = PAL.tealDk;
+        g.fillRect(ox + 3, oy + 2 + hunch, 4, 3);
+      }
+
+      // Tattered dark ragged jacket + crimson stain
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 2, oy + 6 + hunch, 6, 5);
+      g.fillStyle = PAL.harborDk;
+      g.fillRect(ox + 3, oy + 6 + hunch, 4, 4);
+      g.fillStyle = PAL.asphaltDk;
+      g.fillRect(ox + 3, oy + 8 + hunch, 2, 2);
+      if (dir !== 1) {
+        g.fillStyle = PAL.crimMd;
+        g.fillRect(ox + 4, oy + 7 + hunch, 2, 2);
+      }
+
+      // Outstretched zombie arms reaching forward!
+      g.fillStyle = PAL.cyan;
+      if (dir === 2) {
+        // Reaching left
+        g.fillStyle = PAL.harborDk;
+        g.fillRect(ox + 1, oy + 6 + hunch, 2, 2);
+        g.fillStyle = PAL.cyan;
+        g.fillRect(ox + 0, oy + 6 + hunch, 1, 2);
+      } else if (dir === 3) {
+        // Reaching right
+        g.fillStyle = PAL.harborDk;
+        g.fillRect(ox + 7, oy + 6 + hunch, 2, 2);
+        g.fillStyle = PAL.cyan;
+        g.fillRect(ox + 9, oy + 6 + hunch, 1, 2);
+      } else {
+        // Front/back shambling raised arms
+        g.fillRect(ox + 1, oy + 6 + hunch + shambleR, 1, 3);
+        g.fillRect(ox + 8, oy + 6 + hunch + shambleL, 1, 3);
+      }
+
+      // Dragging ragged trousers & boots
+      g.fillStyle = PAL.bark;
+      g.fillRect(ox + 3, oy + 10, 2, 3 + shambleL);
+      g.fillRect(ox + 5, oy + 10, 2, 3 + shambleR);
+      g.fillStyle = PAL.ink;
+      g.fillRect(ox + 3, oy + 12 + shambleL, 2, 1);
+      g.fillRect(ox + 5, oy + 12 + shambleR, 2, 1);
+    }
+  }
+  return c;
+}
+
 function createMobilityScooterStack() {
   // 12x20 per slice x 9 slices (nose points DOWN +y, matching all vehicles)
   const sw = 12;
@@ -675,6 +767,7 @@ export async function loadAllAssets() {
   sprites.ped_woman = createWomanSheet();
   sprites.ped_oldman = createOldManSheet();
   sprites.ped_oldwoman = createOldWomanSheet();
+  sprites.ped_zombie = createZombieSheet();
 
   const ui = {};
   await Promise.all(

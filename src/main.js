@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
-import { loadAllAssets } from "./assets.js?v=20261238";
-import { SoundEngine } from "./audio.js?v=20261247";
+import { loadAllAssets } from "./assets.js?v=20261252";
+import { SoundEngine } from "./audio.js?v=20261252";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
@@ -27,8 +27,8 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261251";
-import { drawHud } from "./hud.js?v=20261246";
+} from "./entities.js?v=20261252";
+import { drawHud } from "./hud.js?v=20261252";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -93,6 +93,16 @@ const WORLD_EVENT_DEFS = [
     maxDuration: 115,
     vehicleType: "car_mobility",
     riders: ["ped_oldman", "ped_oldwoman"],
+  },
+  {
+    id: "zombie_outbreak",
+    kind: "special_npc",
+    specialType: "zombie",
+    label: "ZOMBIE",
+    color: PAL.cyan,
+    durationMin: 75,
+    durationMax: 110,
+    maxInfected: 14,
   },
 ];
 
@@ -456,6 +466,7 @@ function triggerCheatItem(idx) {
         for (const ep of extra) gs.peds.push(ep);
       }
       for (const p of gs.peds) {
+        if (p.isSpecialNpc) continue;
         p.riotWeapon = pickRiotWeapon();
         p.riotCooldown = 0.25 + Math.random() * 0.9;
         p.swingTimer = 0;
@@ -759,15 +770,19 @@ function maintainTraffic() {
     ensurePoliceCount();
   }
 
-  // Maintain Riot Mode crowd density (more pedestrians & bustling Fengjia-style traffic)
+  // Maintain pedestrian density (normal baseline after zombie infections, or higher crowd density in Riot Mode)
   const isRiot = !!(gs.cheats && gs.cheats.riotMode);
-  if (isRiot && gs.peds.length < RIOT_PED_COUNT) {
-    const addCount = Math.min(4, RIOT_PED_COUNT - gs.peds.length);
+  const nonEventPedCount = gs.peds.filter((p) => !p.eventId && !p.isSpecialNpc).length;
+  const targetPedCount = isRiot ? RIOT_PED_COUNT : BASE_PED_COUNT;
+  if (nonEventPedCount < targetPedCount) {
+    const addCount = Math.min(isRiot ? 4 : 2, targetPedCount - nonEventPedCount);
     const extra = spawnPedestrians(world, player.x, player.y, addCount);
     for (const ep of extra) {
-      ep.riotWeapon = pickRiotWeapon();
-      ep.riotCooldown = 0.25 + Math.random() * 0.8;
-      ep.swingTimer = 0;
+      if (isRiot) {
+        ep.riotWeapon = pickRiotWeapon();
+        ep.riotCooldown = 0.25 + Math.random() * 0.8;
+        ep.swingTimer = 0;
+      }
       gs.peds.push(ep);
     }
   }
@@ -1226,10 +1241,14 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
   p.injured = true;
   p.vx = kx;
   p.vy = ky;
+  const isZombie = p.specialType === "zombie";
   for (let k = 0; k < 5; k++) {
     const a = Math.random() * Math.PI * 2;
     const s = 16 + Math.random() * 34;
-    spawnParticle(p.x, p.y - 5, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.32, 2);
+    const col = isZombie
+      ? (k % 2 ? PAL.cyan : PAL.tealDk)
+      : (k % 2 ? PAL.magenta : PAL.crimMd);
+    spawnParticle(p.x, p.y - 5, Math.cos(a) * s, Math.sin(a) * s, col, 0.32, 2);
   }
   if (isDealer) {
     if (p.hp <= 0 && wasAlive) {
@@ -1255,11 +1274,11 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
     if (p.hp <= 0) {
       p.state = "down";
       p.downTimer = 10.0;
-    } else {
+    } else if (!p.isSpecialNpc) {
       p.state = "flee";
       p.fleeTimer = 4.0;
     }
-    if (byPlayer) {
+    if (byPlayer && !isZombie) {
       if (wasAlive && p.hp <= 0) addWanted(1);
       else alertNearbyPatrols(p.x, p.y, 1, "ASSAULT");
     }
@@ -2204,22 +2223,304 @@ function spawnParadeEvent(def) {
   return true;
 }
 
+function createZombiePed(x, y, evId, isPatientZero = false) {
+  const maxHp = isPatientZero ? 85 : 70;
+  return {
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sprite: "ped_zombie",
+    dir: Math.floor(Math.random() * 4),
+    anim: Math.random() * 4,
+    state: "walk",
+    fleeTimer: 0,
+    wanderTimer: 1.0 + Math.random() * 2.0,
+    wanderAngle: Math.random() * Math.PI * 2,
+    hitCooldown: 0,
+    hp: maxHp,
+    maxHp,
+    injured: false,
+    downTimer: 0,
+    airZ: 0,
+    airVz: 0,
+    tumbleAngle: 0,
+    eventId: evId,
+    isSpecialNpc: true,
+    specialType: "zombie",
+    biteCooldown: 0.7,
+    groanTimer: 2.0 + Math.random() * 4.0,
+  };
+}
+
+function spawnSpecialNpcEvent(def) {
+  const gs = gameState;
+  const { world, player } = gs;
+  const nodes = world.sidewalkNodes || [];
+  if (nodes.length === 0) return false;
+
+  // Prefer a sidewalk node within an engaging distance from the player so they can encounter it
+  let candidates = nodes.filter((n) => {
+    const d = Math.hypot(n.x - player.x, n.y - player.y);
+    return d >= 110 && d <= 320 && !world.collidesCircle(n.x, n.y, 5);
+  });
+  if (candidates.length === 0) {
+    candidates = nodes.filter((n) => !world.collidesCircle(n.x, n.y, 5));
+  }
+  if (candidates.length === 0) return false;
+
+  const spot = candidates[Math.floor(Math.random() * candidates.length)];
+  const evId = `ev_${Math.random().toString(36).slice(2, 9)}`;
+
+  if (def.specialType === "zombie") {
+    const zombie = createZombiePed(spot.x, spot.y, evId, true);
+    gs.peds.push(zombie);
+
+    const duration = (def.durationMin || 75) + Math.random() * ((def.durationMax || 110) - (def.durationMin || 75));
+    const distName = world.getDistrictName(spot.x, spot.y);
+    gs.worldEvents.push({
+      id: evId,
+      defId: def.id,
+      kind: "special_npc",
+      specialType: "zombie",
+      baseLabel: def.label,
+      label: def.label,
+      color: def.color || PAL.cyan,
+      x: spot.x,
+      y: spot.y,
+      phase: "active",
+      timer: duration,
+      maxInfected: def.maxInfected || 14,
+    });
+    showToast(`EVENT: ${def.label} IN ${distName}!`, def.color || PAL.cyan, 3.0);
+    return true;
+  }
+
+  return false;
+}
+
+function updateSpecialNpcs(dt) {
+  const gs = gameState;
+  const { world, player, peds, patrolCops } = gs;
+  const eventMap = new Map();
+  for (const ev of gs.worldEvents) {
+    eventMap.set(ev.id, ev);
+  }
+
+  // Count active zombies per event to enforce infection cap
+  const zombieCountByEvent = new Map();
+  for (const p of peds) {
+    if (p.specialType === "zombie" && p.downTimer <= 0 && !p.eventExpired) {
+      zombieCountByEvent.set(p.eventId, (zombieCountByEvent.get(p.eventId) || 0) + 1);
+    }
+  }
+
+  const newlySpawned = [];
+
+  for (const z of peds) {
+    if (!z.isSpecialNpc || z.downTimer > 0 || (z.airZ || 0) > 0) continue;
+
+    if (z.specialType === "zombie") {
+      if (z.biteCooldown > 0) z.biteCooldown = Math.max(0, z.biteCooldown - dt);
+
+      // Scare nearby normal pedestrians so the street panics when a zombie approaches!
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        const dOther = Math.hypot(other.x - z.x, other.y - z.y);
+        if (dOther < 42 && other.state !== "flee") {
+          other.state = "flee";
+          other.fleeTimer = 2.0;
+          const fleeAng = Math.atan2(other.y - z.y, other.x - z.x);
+          other.vx = Math.cos(fleeAng) * (other.injured ? 26 : 44);
+          other.vy = Math.sin(fleeAng) * (other.injured ? 26 : 44);
+        }
+      }
+
+      // Find nearest non-special target: on-foot player, normal pedestrian, or foot patrol cop
+      // (Special NPCs NEVER target or harm other Special NPCs!)
+      let target = null;
+      let targetKind = null;
+      let bestDist = 175;
+
+      if (!player.car && !gs.wasted && !gs.busted && (player.airZ || 0) <= 2) {
+        const dp = Math.hypot(player.x - z.x, player.y - z.y);
+        if (dp < bestDist) {
+          bestDist = dp;
+          target = player;
+          targetKind = "player";
+        }
+      }
+
+      for (const other of peds) {
+        if (other === z || other.isSpecialNpc || other.downTimer > 0 || (other.airZ || 0) > 0) continue;
+        const d = Math.hypot(other.x - z.x, other.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = other;
+          targetKind = "ped";
+        }
+      }
+
+      for (const cop of patrolCops) {
+        if (cop.isSpecialNpc || cop.state === "down" || cop.downTimer > 0 || (cop.airZ || 0) > 0) continue;
+        const d = Math.hypot(cop.x - z.x, cop.y - z.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = cop;
+          targetKind = "cop";
+        }
+      }
+
+      if (target) {
+        const dx = target.x - z.x;
+        const dy = target.y - z.y;
+        const dist = Math.max(0.01, bestDist);
+        // Classic slow Western zombie shamble (17 px/s chasing)
+        const shambleSpd = 17;
+        z.vx = (dx / dist) * shambleSpd;
+        z.vy = (dy / dist) * shambleSpd;
+
+        // Bite attack when within reach!
+        if (dist < 13 && z.biteCooldown <= 0) {
+          const nearPlayer = Math.hypot(z.x - player.x, z.y - player.y) < 175;
+          const ev = eventMap.get(z.eventId);
+          const maxInf = (ev && ev.maxInfected) || 14;
+          const curInf = zombieCountByEvent.get(z.eventId) || 1;
+
+          if (targetKind === "player") {
+            if (player.hurtTimer <= 0) {
+              z.biteCooldown = 1.15;
+              player.hurtTimer = 0.9;
+              const isGod = !!(gs.cheats && gs.cheats.godMode);
+              const dmg = isGod ? 0 : 16;
+              player.hp = Math.max(0, player.hp - dmg);
+              player.knockVx = (dx / dist) * 58;
+              player.knockVy = (dy / dist) * 58;
+              gs.shake = Math.min(5, gs.shake + 2.8);
+              sound.playZombieBite();
+              sound.playHurt();
+              for (let k = 0; k < 6; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 16 + Math.random() * 32;
+                spawnParticle(player.x, player.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.magenta : PAL.cyan, 0.36, 2);
+              }
+              if (player.hp <= 0) {
+                const fine = gs.cash > 0 ? Math.min(gs.cash, Math.max(150, Math.round(gs.cash * 0.25))) : 0;
+                gs.cash -= fine;
+                gs.wasted = { timer: 2.8, fine };
+                sound.playBusted();
+              } else if (!isGod) {
+                showToast(`BITTEN BY ZOMBIE! -${dmg} HP`, PAL.magenta, 1.8);
+              }
+            }
+          } else if (targetKind === "ped") {
+            z.biteCooldown = 1.1;
+            if (curInf < maxInf) {
+              // Infect & transform pedestrian into a Zombie!
+              target.sprite = "ped_zombie";
+              target.isSpecialNpc = true;
+              target.specialType = "zombie";
+              target.eventId = z.eventId;
+              target.eventDispersing = false;
+              target.eventDone = false;
+              target.riotWeapon = null;
+              target.panicRunner = false;
+              target.hp = 70;
+              target.maxHp = 70;
+              target.injured = false;
+              target.state = "walk";
+              target.biteCooldown = 0.9;
+              zombieCountByEvent.set(z.eventId, curInf + 1);
+              for (let k = 0; k < 7; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 14 + Math.random() * 28;
+                spawnParticle(target.x, target.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.cyan : PAL.crimMd, 0.42, 2);
+              }
+              if (nearPlayer) sound.playZombieBite();
+            } else {
+              hitPersonWithWeapon(target, 24, (dx / dist) * 32, (dy / dist) * 32, false, false, false);
+              if (nearPlayer) sound.playZombieBite();
+            }
+          } else if (targetKind === "cop") {
+            z.biteCooldown = 1.15;
+            const copWasAlive = target.hp > 0;
+            hitPersonWithWeapon(target, 26, (dx / dist) * 34, (dy / dist) * 34, true, false, false);
+            if (nearPlayer) sound.playZombieBite();
+            if (copWasAlive && target.hp <= 0 && curInf < maxInf) {
+              const turned = createZombiePed(target.x + 2, target.y + 2, z.eventId, false);
+              newlySpawned.push(turned);
+              zombieCountByEvent.set(z.eventId, curInf + 1);
+              for (let k = 0; k < 7; k++) {
+                const pa = Math.random() * Math.PI * 2;
+                const ps = 14 + Math.random() * 28;
+                spawnParticle(target.x, target.y - 5, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.cyan : PAL.crimMd, 0.42, 2);
+              }
+            }
+          }
+        }
+      } else {
+        // Aimless slow shamble when no target is in sight
+        z.wanderTimer -= dt;
+        if (z.wanderTimer <= 0) {
+          z.wanderTimer = 1.8 + Math.random() * 2.6;
+          z.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        z.vx = Math.cos(z.wanderAngle) * 11;
+        z.vy = Math.sin(z.wanderAngle) * 11;
+      }
+
+      const nx = z.x + z.vx * dt;
+      const ny = z.y + z.vy * dt;
+      if (!world.collidesCircle(nx, z.y, 4)) {
+        z.x = nx;
+      } else {
+        z.wanderAngle += Math.PI * 0.5;
+        z.vx = 0;
+      }
+      if (!world.collidesCircle(z.x, ny, 4)) {
+        z.y = ny;
+      } else {
+        z.wanderAngle += Math.PI * 0.5;
+        z.vy = 0;
+      }
+
+      if (Math.hypot(z.vx, z.vy) > 1.5) {
+        z.anim += dt * 4.2;
+        if (Math.abs(z.vx) > Math.abs(z.vy)) {
+          z.dir = z.vx < 0 ? 2 : 3;
+        } else {
+          z.dir = z.vy < 0 ? 1 : 0;
+        }
+      }
+    }
+  }
+
+  for (const nz of newlySpawned) {
+    peds.push(nz);
+  }
+}
+
 function spawnWorldEvent() {
   const gs = gameState;
   if (gs.worldEvents.length >= MAX_WORLD_EVENTS) return false;
-  // Time-of-day affinity: daytime favors parades & fairs equally; nighttime favors nightlife gatherings
+  // Time-of-day affinity: nighttime favors nightlife gatherings & special NPCs (e.g. Zombies)
   const activeDefs = new Set(gs.worldEvents.map((e) => e.defId));
   const fresh = WORLD_EVENT_DEFS.filter((d) => !activeDefs.has(d.id));
   const isNight = (gs.nightFactor || 0) > 0.65;
   let def;
-  if (isNight && Math.random() < 0.7) {
-    def = WORLD_EVENT_DEFS.find((d) => d.kind === "gathering") || WORLD_EVENT_DEFS[0];
+  if (isNight && Math.random() < 0.72) {
+    const nightPool = (fresh.length > 0 ? fresh : WORLD_EVENT_DEFS).filter(
+      (d) => d.kind === "gathering" || d.kind === "special_npc"
+    );
+    const pickFrom = nightPool.length > 0 ? nightPool : WORLD_EVENT_DEFS;
+    def = pickFrom[Math.floor(Math.random() * pickFrom.length)];
   } else {
     const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : WORLD_EVENT_DEFS;
     def = pool[Math.floor(Math.random() * pool.length)];
   }
   if (def.kind === "gathering") return spawnGatheringEvent(def);
   if (def.kind === "parade") return spawnParadeEvent(def);
+  if (def.kind === "special_npc") return spawnSpecialNpcEvent(def);
   return false;
 }
 
@@ -2322,6 +2623,45 @@ function updateWorldEvents(dt) {
           c.eventId = null;
           c.paradeRoute = null;
           pickNextTrafficTarget(c, world);
+        }
+        gs.worldEvents.splice(i, 1);
+      }
+    } else if (ev.kind === "special_npc") {
+      ev.timer -= dt;
+      let sumX = 0;
+      let sumY = 0;
+      let activeCount = 0;
+      for (const p of peds) {
+        if (p.eventId !== ev.id || !p.isSpecialNpc) continue;
+        if (p.downTimer <= 0 && !p.eventExpired) {
+          sumX += p.x;
+          sumY += p.y;
+          activeCount++;
+        }
+      }
+      if (activeCount > 0) {
+        ev.x = sumX / activeCount;
+        ev.y = sumY / activeCount;
+        if (ev.specialType === "zombie") {
+          ev.label = activeCount > 1 ? `ZOMBIES X${activeCount}` : (ev.baseLabel || "ZOMBIE");
+        }
+      }
+      if (activeCount === 0 || ev.timer <= 0) {
+        for (let j = peds.length - 1; j >= 0; j--) {
+          const p = peds[j];
+          if (p.eventId !== ev.id) continue;
+          if (Math.hypot(p.x - player.x, p.y - player.y) > 190) {
+            peds.splice(j, 1);
+          } else {
+            // Collapse cleanly if timer expired while nearby
+            p.eventId = null;
+            p.eventDone = true;
+            if (p.downTimer <= 0) {
+              p.hp = 0;
+              p.state = "down";
+              p.downTimer = 5.0;
+            }
+          }
         }
         gs.worldEvents.splice(i, 1);
       }
@@ -3122,17 +3462,19 @@ function update(dt) {
 
   // Update Pedestrians (injury & knockdown on vehicle hit)
   updatePedestrians(peds, dt, world, cars, player, (ped, car, spd) => {
+    const isZombie = ped.specialType === "zombie";
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = 18 + Math.random() * 35;
-      spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, k % 2 ? PAL.magenta : PAL.crimMd, 0.38, 2);
+      const col = isZombie ? (k % 2 ? PAL.cyan : PAL.tealDk) : (k % 2 ? PAL.magenta : PAL.crimMd);
+      spawnParticle(ped.x, ped.y - 4, Math.cos(a) * s, Math.sin(a) * s, col, 0.38, 2);
     }
     if (car.role === "npc") {
       car.stopTimer = Math.max(car.stopTimer || 0, 2.0);
       car.stuckTimer = 0;
     }
     if (car === player.car) {
-      addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
+      if (!isZombie) addWanted(ped.hp <= 0 && spd > 95 ? 2 : 1);
       handleCrashEffects(player.car, 0.35);
       sound.playHurt();
     }
@@ -3145,10 +3487,14 @@ function update(dt) {
     }
   });
 
+  // Update Special NPCs (e.g. Zombies)
+  updateSpecialNpcs(dt);
+
   // Riot Mode: armed pedestrians hunt and attack each other with random weapons!
   if (gs.riotSfxCooldown > 0) gs.riotSfxCooldown = Math.max(0, gs.riotSfxCooldown - dt);
   if (gs.cheats && gs.cheats.riotMode) {
     for (const p of peds) {
+      if (p.isSpecialNpc) continue;
       if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
       if (p.downTimer > 0 || p.airZ > 0) continue;
       if (!p.riotWeapon) {

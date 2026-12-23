@@ -434,6 +434,12 @@ export class SoundEngine {
     this.playTone(190, 75, 0.16, "sawtooth", 0.09);
   }
 
+  playZombieBite() {
+    // Low raspy undead groan + sharp bite crunch
+    this.playTone(135, 68, 0.22, "sawtooth", 0.085);
+    setTimeout(() => this.playTone(92, 54, 0.16, "square", 0.06), 70);
+  }
+
   playCameraFlash() {
     // Crisp camera shutter click + double strobe capacitor chirp
     this.playTone(1450, 420, 0.045, "square", 0.07);

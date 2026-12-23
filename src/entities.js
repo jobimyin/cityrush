@@ -664,6 +664,8 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
         if (p.hp <= 0 || p.state === "down") {
           p.state = "down";
           p.downTimer = Math.max(p.downTimer || 0, 7.5);
+        } else if (p.isSpecialNpc) {
+          p.state = "walk";
         } else {
           p.state = "flee";
           p.fleeTimer = Math.max(p.fleeTimer || 0, 3.5);
@@ -715,6 +717,8 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
           if (p.hp <= 0) {
             p.state = "down";
             p.downTimer = 10.0;
+          } else if (p.isSpecialNpc) {
+            p.state = "walk";
           } else {
             p.state = "flee";
             p.fleeTimer = 3.5;
@@ -722,13 +726,16 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
           if (onHitPed) onHitPed(p, c, spd, dmg);
         }
         break;
-      } else if (d < threatDist && spd > 40) {
+      } else if (!p.isSpecialNpc && d < threatDist && spd > 40) {
         threat = c;
         threatDist = d;
       }
     }
 
     if (launched || p.state === "down") continue;
+
+    // Special NPCs (e.g. Zombies) run their own dedicated AI in main.js
+    if (p.isSpecialNpc) continue;
 
     if (threat) {
       const wasWalking = p.state !== "flee";
