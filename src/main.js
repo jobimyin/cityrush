@@ -1382,13 +1382,18 @@ function detonateGrenade(g) {
   }
 }
 
-function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true) {
+function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true, launchVz = 0) {
   const gs = gameState;
   const wasAlive = p.hp > 0;
   p.hp = Math.max(0, p.hp - dmg);
   p.injured = true;
   p.vx = kx;
   p.vy = ky;
+  if (launchVz > 0) {
+    p.airZ = Math.max(p.airZ || 0, 4.5);
+    p.airVz = Math.max(p.airVz || 0, launchVz);
+    p.tumbleAngle = 0;
+  }
   const isZombie = p.specialType === "zombie";
   const isAlien = p.specialType === "alien";
   const isWerewolf = p.specialType === "werewolf";
@@ -1506,7 +1511,9 @@ function performWeaponAttack(aimAngle) {
     const fx = Math.cos(aimAngle);
     const fy = Math.sin(aimAngle);
     let hitAny = false;
-    const knock = w.id === "bat" ? 95 : 55;
+    const isBat = w.id === "bat";
+    const knock = isBat ? 165 : 55;
+    const launchVz = isBat ? 98 : 0;
 
     for (const p of peds) {
       if (p.downTimer > 0) continue;
@@ -1514,7 +1521,7 @@ function performWeaponAttack(aimAngle) {
       const dy = p.y - player.y;
       const d = Math.hypot(dx, dy);
       if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
-        hitPersonWithWeapon(p, w.pedDmg, fx * knock, fy * knock, false, false);
+        hitPersonWithWeapon(p, w.pedDmg, fx * knock, fy * knock, false, false, true, launchVz);
         hitAny = true;
       }
     }
@@ -1524,7 +1531,7 @@ function performWeaponAttack(aimAngle) {
       const dy = cop.y - player.y;
       const d = Math.hypot(dx, dy);
       if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
-        hitPersonWithWeapon(cop, w.pedDmg, fx * knock, fy * knock, true, false);
+        hitPersonWithWeapon(cop, w.pedDmg, fx * knock, fy * knock, true, false, true, launchVz);
         hitAny = true;
       }
     }
@@ -1533,7 +1540,7 @@ function performWeaponAttack(aimAngle) {
       const dy = dealer.y - player.y;
       const d = Math.hypot(dx, dy);
       if (d <= w.range && (d < 6 || (dx * fx + dy * fy) / d > 0.3)) {
-        hitPersonWithWeapon(dealer, w.pedDmg, fx * knock, fy * knock, false, true);
+        hitPersonWithWeapon(dealer, w.pedDmg, fx * knock, fy * knock, false, true, true, launchVz);
         hitAny = true;
       }
     }
@@ -4523,8 +4530,9 @@ function update(dt) {
         if (wSpec.kind === "melee") {
           p.swingTimer = 0.22;
           p.riotCooldown = (wId === "bat" ? 0.65 : 0.48) + Math.random() * 0.3;
-          const kb = wId === "bat" ? 68 : 42;
-          hitPersonWithWeapon(target, wSpec.pedDmg, (dx / dist) * kb, (dy / dist) * kb, false, false, false);
+          const kb = wId === "bat" ? 135 : 42;
+          const lVz = wId === "bat" ? 85 : 0;
+          hitPersonWithWeapon(target, wSpec.pedDmg, (dx / dist) * kb, (dy / dist) * kb, false, false, false, lVz);
           if (nearPlayer && gs.riotSfxCooldown <= 0) {
             sound.playMelee(wId === "bat");
             gs.riotSfxCooldown = 0.14;
