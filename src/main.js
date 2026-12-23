@@ -1916,6 +1916,37 @@ function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, car
         } else if (aMoved && !bMoved) {
           nudgePerson(world, a, -nx * half, -ny * half);
         }
+
+        // Sprinting into an NPC launches BOTH the player and the NPC flying!
+        if ((a === player || b === player) && player.sprinting && (player.airZ || 0) <= 0 && (player.ragdollTimer || 0) <= 0) {
+          const npc = a === player ? b : a;
+          const px = a === player ? nx : -nx;
+          const py = a === player ? ny : -ny;
+          npc.vx = px * 118;
+          npc.vy = py * 118;
+          npc.airZ = 3.5;
+          npc.airVz = 72;
+          npc.tumbleAngle = 0;
+          npc.hitCooldown = 0.6;
+
+          player.knockVx = -px * 96;
+          player.knockVy = -py * 96;
+          player.airZ = 3.5;
+          player.airVz = 64;
+          player.tumbleAngle = 0;
+          player.ragdollTimer = 0.45;
+          player.sprinting = false;
+
+          gameState.shake = Math.min(3.5, gameState.shake + 2.2);
+          sound.playMelee(false);
+          const mx = (player.x + npc.x) * 0.5;
+          const my = (player.y + npc.y) * 0.5 - 4;
+          for (let k = 0; k < 5; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 18 + Math.random() * 30;
+            spawnParticle(mx, my, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.gold : PAL.cream, 0.3, 2);
+          }
+        }
       }
     }
   }
