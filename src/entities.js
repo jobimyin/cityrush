@@ -1222,31 +1222,57 @@ export function drawScooterRider(ctx, sheet, x, y, angle) {
   );
 }
 
-export function drawCarLights(ctx, car, camX, camY, time) {
+export function drawCarLights(ctx, car, camX, camY, time, nightFactor = 0.5) {
   if (car.wrecked) return;
   const fwd = forwardVec(car.angle);
   const sx = car.x - camX;
   const sy = car.y - camY - 3;
 
-  // Warm dusk headlight cone (scaled for scooter vs car vs bus)
   const isScooter = car.type === "car_scooter" || car.type === "car_police_scooter" || car.type === "car_mobility";
   const isBus = car.type === "car_bus";
-  const coneLen = isScooter ? 24 : isBus ? 40 : 34;
-  const spread = isScooter ? 8 : isBus ? 15 : 13;
-  const noseOff = isScooter ? 6 : isBus ? 15 : 10;
   const rx = -fwd.y;
   const ry = fwd.x;
 
   ctx.save();
-  ctx.fillStyle = "rgba(255, 212, 120, 0.14)";
-  ctx.beginPath();
-  ctx.moveTo(sx + fwd.x * noseOff, sy + fwd.y * noseOff);
-  ctx.lineTo(sx + fwd.x * coneLen + rx * spread, sy + fwd.y * coneLen + ry * spread);
-  ctx.lineTo(sx + fwd.x * coneLen - rx * spread, sy + fwd.y * coneLen - ry * spread);
-  ctx.closePath();
-  ctx.fill();
 
-  // Police strobe lightbar glow (red / cyan alternating — fast on chase, calm cruise on patrol)
+  // Headlights & red taillights turn on from dusk through night (brighter & longer beams at night)
+  const lightStrength = Math.max(0, Math.min(1, (nightFactor - 0.12) / 0.88));
+  if (lightStrength > 0.02) {
+    const lenScale = 0.85 + lightStrength * 0.55;
+    const coneLen = (isScooter ? 24 : isBus ? 40 : 34) * lenScale;
+    const spread = (isScooter ? 8 : isBus ? 15 : 13) * (0.9 + lightStrength * 0.25);
+    const noseOff = isScooter ? 6 : isBus ? 15 : 10;
+    const coneAlpha = (0.08 + lightStrength * 0.18).toFixed(2);
+
+    ctx.fillStyle = `rgba(255, 218, 132, ${coneAlpha})`;
+    ctx.beginPath();
+    ctx.moveTo(sx + fwd.x * noseOff, sy + fwd.y * noseOff);
+    ctx.lineTo(sx + fwd.x * coneLen + rx * spread, sy + fwd.y * coneLen + ry * spread);
+    ctx.lineTo(sx + fwd.x * coneLen - rx * spread, sy + fwd.y * coneLen - ry * spread);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle red rear taillights glow when vehicle is occupied/active
+    if (car.hasRider || Math.hypot(car.vx, car.vy) > 4) {
+      const tailOff = isScooter ? 6 : isBus ? 14 : 9;
+      const tailSpan = isScooter ? 0 : isBus ? 4 : 3;
+      const tx = sx - fwd.x * tailOff;
+      const ty = sy - fwd.y * tailOff;
+      ctx.fillStyle = `rgba(242, 68, 114, ${(0.22 + lightStrength * 0.34).toFixed(2)})`;
+      if (tailSpan === 0) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(tx + rx * tailSpan, ty + ry * tailSpan, 2.5, 0, Math.PI * 2);
+        ctx.arc(tx - rx * tailSpan, ty - ry * tailSpan, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Police strobe lightbar glow (red / cyan alternating — brighter at night)
   if (car.type === "car_police" || car.type === "car_police_scooter") {
     const chasing = !car.isPatrol || car.patrolState === "chase" || car.role === "player";
     const rate = chasing ? 9 : 2.6;
@@ -1254,9 +1280,9 @@ export function drawCarLights(ctx, car, camX, camY, time) {
     const isMoto = car.type === "car_police_scooter";
     const glowX = Math.round(sx + (isMoto ? (phase === 0 ? -1 : 1) : (phase === 0 ? -3 : 3)));
     const glowY = Math.round(sy - (isMoto ? 7 : 9));
-    const glowR = chasing ? (isMoto ? 8 : 10) : (isMoto ? 5 : 6);
-    const alpha = chasing ? 0.45 : 0.28;
-    ctx.fillStyle = phase === 0 ? `rgba(242, 68, 114, ${alpha})` : `rgba(72, 196, 184, ${alpha})`;
+    const glowR = (chasing ? (isMoto ? 8 : 10) : (isMoto ? 5 : 6)) + lightStrength * 3;
+    const alpha = Math.min(0.7, (chasing ? 0.42 : 0.26) + lightStrength * 0.18);
+    ctx.fillStyle = phase === 0 ? `rgba(242, 68, 114, ${alpha.toFixed(2)})` : `rgba(72, 196, 184, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(glowX, glowY, glowR, 0, Math.PI * 2);
     ctx.fill();

@@ -79,6 +79,9 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     cheatMenuIdx,
     cheatSpawnLabel,
     cheatTpLabel,
+    cheatTimeLabel,
+    clockStr,
+    timePhase,
     settingsMenuOpen,
     settingsMenuIdx,
     audioSettings,
@@ -88,14 +91,29 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
 
   const mapImg = getMapCanvas(world);
 
-  // --- 1. TOP-LEFT: Cash & Current Taichung District ---
+  // --- 1. TOP-LEFT: Cash, District & In-Game Clock ---
+  const boxW = 114;
   ctx.fillStyle = "rgba(13, 11, 26, 0.84)";
-  ctx.fillRect(4, 4, 98, 22);
+  ctx.fillRect(4, 4, boxW, 22);
   ctx.strokeStyle = PAL.concDk;
-  ctx.strokeRect(4.5, 4.5, 97, 21);
+  ctx.strokeRect(4.5, 4.5, boxW - 1, 21);
 
   ctx.drawImage(assets.ui.cash, 7, 7);
   drawPixelText(ctx, String(cash), 17, 9, PAL.gold, 1, PAL.ink);
+
+  if (clockStr) {
+    const phaseCol =
+      timePhase === "NIGHT" ? PAL.skyRef
+      : timePhase === "DUSK" ? PAL.orange
+      : timePhase === "DAWN" ? PAL.pinkSp
+      : PAL.cream;
+    const cw = measurePixelText(clockStr, 1);
+    drawPixelText(ctx, clockStr, 4 + boxW - cw - 4, 9, phaseCol, 1, PAL.ink);
+    if (timePhase) {
+      const pw = measurePixelText(timePhase, 1);
+      drawPixelText(ctx, timePhase, 4 + boxW - pw - 4, 18, phaseCol, 1);
+    }
+  }
 
   const distName = world.getDistrictName(player.x, player.y);
   drawPixelText(ctx, distName, 7, 18, PAL.cyan, 1);
@@ -644,14 +662,15 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
       { label: "TELEPORT TO",    val: `< ${cheatTpLabel} >`,    arrow: true },
       { label: "MAX WANTED 3*",  val: "[RUN]" },
       { label: "BOOM NEAR CARS", val: "[RUN]" },
+      { label: "SET TIME",       val: `< ${cheatTimeLabel || "DAY"} >`, arrow: true },
     ];
 
     rows.forEach((row, i) => {
-      const ry = cy + 16 + i * 10;
+      const ry = cy + 16 + i * 9;
       const sel = i === cheatMenuIdx;
       if (sel) {
         ctx.fillStyle = "rgba(72, 196, 184, 0.24)";
-        ctx.fillRect(cx + 5, ry - 1, cw - 10, 9);
+        ctx.fillRect(cx + 5, ry - 1, cw - 10, 8);
       }
       const prefix = sel ? "> " : "  ";
       drawPixelText(ctx, prefix + row.label, cx + 8, ry + 1, sel ? PAL.cream : PAL.concMd, 1);

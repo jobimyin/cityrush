@@ -27,8 +27,8 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261244";
-import { drawHud } from "./hud.js?v=20261244";
+} from "./entities.js?v=20261245";
+import { drawHud } from "./hud.js?v=20261245";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -60,7 +60,14 @@ const CHEAT_SPAWN_LIST = [
   { type: "car_mobility", label: "MOBILITY" },
 ];
 const CHEAT_TP_LIST = ["MISSION", "BLACK MKT", "HOSPITAL", "REPAIR"];
-const CHEAT_MENU_COUNT = 12;
+const CHEAT_TIME_LIST = [
+  { label: "DAY",   minutes: 10 * 60 },
+  { label: "DUSK",  minutes: 17 * 60 + 45 },
+  { label: "NIGHT", minutes: 22 * 60 },
+  { label: "DAWN",  minutes: 5 * 60 + 45 },
+];
+const TIME_RATE = 6.0; // 6 in-game minutes per real second (4 real minutes = 24h cycle)
+const CHEAT_MENU_COUNT = 13;
 const SETTINGS_MENU_COUNT = 5;
 const RIOT_WEAPON_POOL = ["fist", "bat", "bat", "pistol", "pistol", "smg", "grenade"];
 const MAX_WORLD_EVENTS = 3;
@@ -195,12 +202,16 @@ function handleMenuNav(dir) {
         gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx - 1 + CHEAT_SPAWN_LIST.length) % CHEAT_SPAWN_LIST.length;
       } else if (gameState.cheatMenuIdx === 9) {
         gameState.cheatTpIdx = (gameState.cheatTpIdx - 1 + CHEAT_TP_LIST.length) % CHEAT_TP_LIST.length;
+      } else if (gameState.cheatMenuIdx === 12) {
+        gameState.cheatTimeIdx = (gameState.cheatTimeIdx - 1 + CHEAT_TIME_LIST.length) % CHEAT_TIME_LIST.length;
       }
     } else if (dir === "right") {
       if (gameState.cheatMenuIdx === 8) {
         gameState.cheatSpawnIdx = (gameState.cheatSpawnIdx + 1) % CHEAT_SPAWN_LIST.length;
       } else if (gameState.cheatMenuIdx === 9) {
         gameState.cheatTpIdx = (gameState.cheatTpIdx + 1) % CHEAT_TP_LIST.length;
+      } else if (gameState.cheatMenuIdx === 12) {
+        gameState.cheatTimeIdx = (gameState.cheatTimeIdx + 1) % CHEAT_TIME_LIST.length;
       }
     }
     return true;
@@ -561,6 +572,11 @@ function triggerCheatItem(idx) {
     }
     gs.cheatMenuOpen = false;
     showToast(count > 0 ? `CHEAT: DETONATED ${count} CARS!` : "NO CARS NEARBY!", PAL.orange, 2.0);
+  } else if (idx === 12) {
+    const pick = CHEAT_TIME_LIST[gs.cheatTimeIdx] || CHEAT_TIME_LIST[0];
+    gs.worldMinutes = pick.minutes;
+    sound.playHeal();
+    showToast(`CHEAT: TIME SET TO ${pick.label}!`, PAL.gold, 2.0);
   }
 }
 
@@ -740,7 +756,14 @@ function maintainTraffic() {
     }
   }
 
-  const targetCivCars = isRiot ? RIOT_DRIVABLE_CIV_CARS : MIN_DRIVABLE_CIV_CARS;
+  const distInfoNow = world.getDistrict(player.x, player.y);
+  const nearNightlife =
+    (gs.nightFactor || 0) > 0.55 &&
+    (distInfoNow.id === "fengjia" ||
+      (world.goldenJaguar && Math.hypot(player.x - world.goldenJaguar.x, player.y - world.goldenJaguar.y) < 260));
+  const targetCivCars = isRiot
+    ? RIOT_DRIVABLE_CIV_CARS
+    : MIN_DRIVABLE_CIV_CARS + (nearNightlife ? 4 : 0);
   const drivableCiv = gs.cars.filter((c) => !c.wrecked && c.role !== "police").length;
   if (drivableCiv >= targetCivCars) return;
 
@@ -1756,8 +1779,15 @@ function initGame(assets) {
     cheatMenuIdx: 0,
     cheatSpawnIdx: 0,
     cheatTpIdx: 0,
+    cheatTimeIdx: 2, // Default quick-skip to NIGHT
     cheatSpawnLabel: CHEAT_SPAWN_LIST[0].label,
     cheatTpLabel: CHEAT_TP_LIST[0],
+    cheatTimeLabel: CHEAT_TIME_LIST[2].label,
+    worldMinutes: 15 * 60, // Start at 15:00 (afternoon -> sunset -> night)
+    clockStr: "15:00",
+    timePhase: "DAY",
+    nightFactor: 0,
+    duskFactor: 0,
     settingsMenuOpen: false,
     settingsMenuIdx: 0,
     audioSettings: sound.getSettings(),
@@ -1914,7 +1944,12 @@ function spawnGatheringEvent(def) {
   if (scenic.length === 0) return false;
 
   const busyNames = new Set(gs.worldEvents.map((e) => e.landmarkName).filter(Boolean));
-  const pool = scenic.filter((lm) => !busyNames.has(lm.name));
+  let pool = scenic.filter((lm) => !busyNames.has(lm.name));
+  // At night, gatherings prefer bustling nightlife landmarks (Fengjia, Golden Jaguar, Opera House)
+  if ((gs.nightFactor || 0) > 0.6) {
+    const nightFavs = pool.filter((lm) => lm.name === "FENGJIA MKT" || lm.name === "GOLDEN JAGUAR" || lm.name === "OPERA HOUSE");
+    if (nightFavs.length > 0 && Math.random() < 0.75) pool = nightFavs;
+  }
   const lm = (pool.length > 0 ? pool : scenic)[Math.floor(Math.random() * (pool.length > 0 ? pool.length : scenic.length))];
 
   const targetCount = def.minCount + Math.floor(Math.random() * (def.maxCount - def.minCount + 1));
@@ -2091,11 +2126,17 @@ function spawnParadeEvent(def) {
 function spawnWorldEvent() {
   const gs = gameState;
   if (gs.worldEvents.length >= MAX_WORLD_EVENTS) return false;
-  // Slightly prefer an event type not currently active for variety
+  // Time-of-day affinity: daytime favors parades & fairs equally; nighttime favors nightlife gatherings
   const activeDefs = new Set(gs.worldEvents.map((e) => e.defId));
   const fresh = WORLD_EVENT_DEFS.filter((d) => !activeDefs.has(d.id));
-  const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : WORLD_EVENT_DEFS;
-  const def = pool[Math.floor(Math.random() * pool.length)];
+  const isNight = (gs.nightFactor || 0) > 0.65;
+  let def;
+  if (isNight && Math.random() < 0.7) {
+    def = WORLD_EVENT_DEFS.find((d) => d.kind === "gathering") || WORLD_EVENT_DEFS[0];
+  } else {
+    const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : WORLD_EVENT_DEFS;
+    def = pool[Math.floor(Math.random() * pool.length)];
+  }
   if (def.kind === "gathering") return spawnGatheringEvent(def);
   if (def.kind === "parade") return spawnParadeEvent(def);
   return false;
@@ -2207,15 +2248,56 @@ function updateWorldEvents(dt) {
   }
 }
 
+function getTimeLighting(worldMinutes) {
+  const mins = ((worldMinutes % 1440) + 1440) % 1440;
+  const hour = mins / 60;
+  const hh = String(Math.floor(hour)).padStart(2, "0");
+  const mm = String(Math.floor(mins % 60)).padStart(2, "0");
+  const clockStr = `${hh}:${mm}`;
+
+  let nightFactor = 0;
+  if (hour >= 19.5 || hour < 5.0) {
+    nightFactor = 1.0;
+  } else if (hour >= 17.0 && hour < 19.5) {
+    nightFactor = (hour - 17.0) / 2.5;
+  } else if (hour >= 5.0 && hour < 6.5) {
+    nightFactor = 1.0 - (hour - 5.0) / 1.5;
+  }
+
+  let duskFactor = 0;
+  if (hour >= 16.5 && hour <= 19.25) {
+    const t = (hour - 16.5) / 2.75;
+    duskFactor = Math.sin(t * Math.PI);
+  } else if (hour >= 5.0 && hour <= 6.75) {
+    const t = (hour - 5.0) / 1.75;
+    duskFactor = Math.sin(t * Math.PI) * 0.65;
+  }
+
+  const phaseLabel =
+    hour >= 5.0 && hour < 7.0 ? "DAWN"
+    : hour >= 7.0 && hour < 16.5 ? "DAY"
+    : hour >= 16.5 && hour < 19.25 ? "DUSK"
+    : "NIGHT";
+
+  return { clockStr, phaseLabel, nightFactor, duskFactor };
+}
+
 function update(dt) {
   const gs = gameState;
   const { player, world, cars, peds } = gs;
   gs.time += dt;
+  gs.worldMinutes = (gs.worldMinutes + dt * TIME_RATE) % 1440;
+  const tl = getTimeLighting(gs.worldMinutes);
+  gs.clockStr = tl.clockStr;
+  gs.timePhase = tl.phaseLabel;
+  gs.nightFactor = tl.nightFactor;
+  gs.duskFactor = tl.duskFactor;
   gs.showFps = showFps;
   gs.showFullMap = showFullMap;
   gs.audioSettings = sound.getSettings();
   gs.cheatSpawnLabel = (CHEAT_SPAWN_LIST[gs.cheatSpawnIdx] || CHEAT_SPAWN_LIST[0]).label;
   gs.cheatTpLabel = CHEAT_TP_LIST[gs.cheatTpIdx] || CHEAT_TP_LIST[0];
+  gs.cheatTimeLabel = (CHEAT_TIME_LIST[gs.cheatTimeIdx] || CHEAT_TIME_LIST[0]).label;
 
   if (gs.toast && gs.toast.timer > 0) gs.toast.timer -= dt;
   if (gs.districtBanner && gs.districtBanner.timer > 0) gs.districtBanner.timer -= dt;
@@ -3602,12 +3684,62 @@ function render() {
     item.drawBody();
   }
 
-  // 6. Car Headlights, Police Strobes, Traffic Light Glows & Red-Light Camera Flash
+  // 5.5 Dynamic Day / Dawn / Dusk / Night Atmosphere Veil (drawn BEFORE lights so night lamps & headlights shine through!)
+  const nf = gs.nightFactor || 0;
+  const df = gs.duskFactor || 0;
+  if (nf > 0.01) {
+    const nightGrad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    nightGrad.addColorStop(0, `rgba(10, 14, 42, ${(nf * 0.46).toFixed(3)})`);
+    nightGrad.addColorStop(1, `rgba(13, 11, 28, ${(nf * 0.36).toFixed(3)})`);
+    ctx.fillStyle = nightGrad;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+  if (df > 0.01) {
+    const duskGrad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+    duskGrad.addColorStop(0, `rgba(242, 112, 68, ${(df * 0.16).toFixed(3)})`);
+    duskGrad.addColorStop(1, `rgba(242, 68, 114, ${(df * 0.12).toFixed(3)})`);
+    ctx.fillStyle = duskGrad;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  // 6. Street Lamps, Neon Signs, Car Headlights, Police Strobes, Traffic Light Glows & Camera Flash
+  if (nf > 0.14) {
+    const lampAlpha = Math.min(1, (nf - 0.14) / 0.86);
+    for (const obj of visibleStatic) {
+      const ox = Math.round(obj.x - camX);
+      const oy = Math.round(obj.y - camY);
+      if (obj.kind === "prop_lamp") {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 212, 120, ${(lampAlpha * 0.18).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ox, oy - 6, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 236, 176, ${(lampAlpha * 0.32).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ox, oy - 11, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PAL.cream;
+        ctx.fillRect(ox - 1, oy - 13, 2, 2);
+        ctx.restore();
+      } else if (obj.kind === "prop_neon_sign" || obj.kind === "prop_nightmarket_arch") {
+        const isArch = obj.kind === "prop_nightmarket_arch";
+        const pulse = 0.82 + 0.18 * Math.sin(gs.time * 4 + ox * 0.1);
+        ctx.save();
+        ctx.fillStyle = isArch
+          ? `rgba(242, 68, 114, ${(lampAlpha * 0.24 * pulse).toFixed(2)})`
+          : `rgba(72, 196, 184, ${(lampAlpha * 0.20 * pulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ox, oy - (isArch ? 12 : 8), isArch ? 24 : 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
   for (const c of cars) {
     if (c.x < camX - 48 || c.x > camX + VIEW_W + 48 || c.y < camY - 48 || c.y > camY + VIEW_H + 48) {
       continue;
     }
-    drawCarLights(ctx, c, camX, camY, gs.time);
+    drawCarLights(ctx, c, camX, camY, gs.time, nf);
   }
   for (const sig of visibleSignals) {
     drawTrafficLightGlow(ctx, sig.x - camX, sig.y - camY, sig.state);
@@ -3630,22 +3762,23 @@ function render() {
       ctx.restore();
     });
   }
-  // Golden Jaguar (金錢豹) glowing gold & magenta marquee spotlights
+  // Golden Jaguar (金錢豹) glowing gold & magenta marquee spotlights (brighter at night)
   if (world.goldenJaguar) {
-    const pulse = 0.55 + Math.sin(gs.time * 4.5) * 0.25;
+    const nightBoost = 0.78 + nf * 0.48;
+    const pulse = (0.55 + Math.sin(gs.time * 4.5) * 0.25) * nightBoost;
     const alt = Math.floor(gs.time * 4) % 2;
     world.goldenJaguar.lights.forEach((lt, idx) => {
       const lx = Math.round(lt.x - camX);
       const ly = Math.round(lt.y - camY);
-      if (lx < -20 || lx > VIEW_W + 20 || ly < -20 || ly > VIEW_H + 20) return;
+      if (lx < -24 || lx > VIEW_W + 24 || ly < -24 || ly > VIEW_H + 24) return;
       const isCrown = idx === 3;
       const isGold = isCrown || (idx + alt) % 2 === 0;
       ctx.save();
       ctx.fillStyle = isGold
-        ? `rgba(255, 212, 120, ${(pulse * (isCrown ? 0.52 : 0.38)).toFixed(2)})`
-        : `rgba(242, 68, 114, ${(pulse * 0.36).toFixed(2)})`;
+        ? `rgba(255, 212, 120, ${Math.min(0.75, pulse * (isCrown ? 0.52 : 0.38)).toFixed(2)})`
+        : `rgba(242, 68, 114, ${Math.min(0.70, pulse * 0.36).toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(lx, ly, isCrown ? 14 : 10, 0, Math.PI * 2);
+      ctx.arc(lx, ly, (isCrown ? 14 : 10) + nf * 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = isGold ? PAL.gold : PAL.magenta;
       ctx.fillRect(lx - 1, ly - 1, 2, 2);
@@ -3842,14 +3975,7 @@ function render() {
     }
   }
 
-  // 8. Subtle Sunset-Harbor Dusk Color Grade
-  const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  grad.addColorStop(0, "rgba(242, 68, 114, 0.05)");
-  grad.addColorStop(1, "rgba(13, 11, 26, 0.10)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-  // 9. HUD
+  // 8. HUD (Day/Dusk/Night grading is applied at Step 5.5 so lights shine cleanly through night)
   drawHud(ctx, gs, assets, VIEW_W, VIEW_H);
   syncTouchUi(gs);
 }
