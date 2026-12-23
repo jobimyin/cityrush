@@ -515,6 +515,104 @@ export class World {
           continue;
         }
 
+        // J. Luce Memorial Chapel (東海路思義教堂) at West end of Taiwan Blvd: bcol=0, brow=3
+        if (bcol === 0 && brow === 3) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_GRASS);
+          for (let tx = bx0; tx <= bx1; tx++) {
+            this.setTile(tx, by1, T_SIDEWALK);
+          }
+          const lx = cxTile * TILE;
+          const ly = cyTile * TILE;
+          this.addBuilding("bldg_luce_chapel", lx, ly, 34, 24);
+          this.addProp("prop_palm", (bx0 + 1.5) * TILE, (by0 + 1.5) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.5) * TILE, (by0 + 1.5) * TILE);
+          this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "LUCE CHAPEL", x: lx, y: ly, offsetY: -34 });
+          continue;
+        }
+
+        // K. National Museum of Natural Science (科博館) at North end of Calligraphy Greenway: bcol=5, brow=1
+        if (bcol === 5 && brow === 1) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_GRASS);
+          this.fillBlockGround(bx0 + 1, by1 - 1, bx1 - 1, by1, T_SIDEWALK);
+          const sx = cxTile * TILE;
+          const sy = cyTile * TILE;
+          this.addBuilding("bldg_science_museum", sx, sy, 38, 26);
+          this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.2) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.2) * TILE);
+          this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "SCIENCE MUSEUM", x: sx, y: sy, offsetY: -34 });
+          continue;
+        }
+
+        // L. Yizhong Street Shopping District (一中街) Northeast of Taichung Park: bcol=9, brow=1
+        if (bcol === 9 && brow === 1) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const yx = cxTile * TILE;
+          const yy = (by1 - 0.6) * TILE;
+          this.addProp("prop_nightmarket_arch", yx, yy, false);
+          this.colliders.push(
+            { x: yx - 15, y: yy - 3, w: 5, h: 6 },
+            { x: yx + 10, y: yy - 3, w: 5, h: 6 }
+          );
+          this.addBuilding("bldg_plaza_arcade", (bx0 + 3.0) * TILE, (by0 + 3.2) * TILE, 28, 20);
+          this.addBuilding("bldg_plaza_arcade", (bx1 - 2.2) * TILE, (by0 + 3.2) * TILE, 28, 20);
+          this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_neonsign", (bx1 - 0.4) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by1 + 0.3) * TILE);
+          this.addProp("prop_neonsign", (bx1 - 0.4) * TILE, (by1 + 0.3) * TILE);
+          this.landmarks.push({ name: "YIZHONG ST", x: yx, y: cyTile * TILE, offsetY: -30 });
+          continue;
+        }
+
+        // M. Miyahara (宮原眼科) in historic Central District just north of Taichung Station: bcol=8, brow=3
+        if (bcol === 8 && brow === 3) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const mx = cxTile * TILE;
+          const my = cyTile * TILE;
+          this.addBuilding("bldg_miyahara", mx, my, 36, 24);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "MIYAHARA", x: mx, y: my, offsetY: -30 });
+          continue;
+        }
+
+        // N. Le Méridien Taichung (愛美酒店 / 李方艾美酒店) beside Taichung Station: bcol=9, brow=4
+        if (bcol === 9 && brow === 4) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const hx = cxTile * TILE;
+          const hy = cyTile * TILE;
+          this.addBuilding("bldg_le_meridien", hx, hy, 34, 24);
+          this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by1 - 0.6) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by1 - 0.6) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
+          this.landmarks.push({ name: "LE MERIDIEN", x: hx, y: hy, offsetY: -38 });
+          continue;
+        }
+
+        // O. National Taiwan Museum of Comics (漫畫博物館) in West District near Liuchuan: bcol=6, brow=5
+        if (bcol === 6 && brow === 5) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_GRASS);
+          for (let tx = bx0; tx <= bx1; tx++) {
+            this.setTile(tx, by0, T_SIDEWALK);
+            this.setTile(tx, by1, T_SIDEWALK);
+          }
+          const cmx = cxTile * TILE;
+          const cmy = cyTile * TILE;
+          this.addBuilding("bldg_comic_museum", cmx, cmy, 36, 24);
+          this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.4) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.4) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "COMIC MUSEUM", x: cmx, y: cmy, offsetY: -30 });
+          continue;
+        }
+
         // --- STANDARD DISTRICT BLOCKS ---
         this.populateDistrictBlock(dist.id, bx0, by0, bx1, by1, bcol, brow);
       }

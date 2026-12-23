@@ -1160,6 +1160,318 @@ function createGoldenJaguarStack() {
   return { canvas: c, slices };
 }
 
+function createLuceChapelStack() {
+  // 東海路思義教堂 (Luce Memorial Chapel): iconic curved golden-tiled hyperbolic paraboloid fins + luminous glass ridge
+  const fw = 36;
+  const fh = 28;
+  const slices = 22;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Stone stepped terrace base
+  for (let z = 0; z <= 1; z++) {
+    px(z, 2, 3, 32, 22, PAL.ink);
+    px(z, 3, 4, 30, 20, z === 0 ? PAL.concMd : PAL.concLt);
+  }
+
+  // z=2..19: Tapering curved hyperbolic-paraboloid golden-tiled shell (4 swooping curved fins!)
+  for (let z = 2; z <= 19; z++) {
+    const t = (z - 2) / 17; // 0 at base -> 1 at sharp apex
+    // Hyperbolic curve: wide diamond/boat base narrowing dramatically to a knife-edge ridge
+    const halfW = Math.max(2, Math.round(14 * Math.pow(1 - t, 0.85)));
+    const halfH = Math.max(3, Math.round(9 * (1 - t * 0.52)));
+    const x0 = 18 - halfW;
+    const y0 = 14 - halfH;
+    const w = halfW * 2;
+    const h = halfH * 2;
+
+    px(z, x0 - 1, y0 - 1, w + 2, h + 2, PAL.ink);
+    px(z, x0, y0, w, h, z % 3 === 0 ? PAL.orange : PAL.gold);
+    // Warm glazed tile rib highlights on outer slopes
+    if (w > 4 && h > 4) {
+      px(z, x0 + 1, y0 + 1, w - 2, h - 2, PAL.sand);
+      px(z, x0 + 2, y0 + 1, Math.max(1, w - 4), h - 2, z % 2 === 0 ? PAL.gold : PAL.orange);
+    }
+    // Iconic central vertical glass skylight slit between the twin shells!
+    px(z, 17, y0, 2, h, z >= 12 ? PAL.cyanGl : PAL.skyRef);
+    // Stained-glass entrance portal at lower slices
+    if (z >= 2 && z <= 7) {
+      px(z, 16, y0 + h - 2, 4, 2, PAL.gold);
+      px(z, 17, y0 + h - 2, 2, 2, PAL.cream);
+    }
+  }
+
+  // z=20..21: Sharp golden ridge crest & slender cross finial
+  px(20, 16, 8, 4, 12, PAL.ink);
+  px(20, 17, 9, 2, 10, PAL.gold);
+  px(21, 17, 10, 2, 8, PAL.cream);
+  px(21, 15, 13, 6, 2, PAL.gold);
+
+  return { canvas: c, slices };
+}
+
+function createScienceMuseumStack() {
+  // 科博館 (National Museum of Natural Science): cream museum hall + iconic glowing cyan glass Botanical Conservatory Dome
+  const fw = 40;
+  const fh = 30;
+  const slices = 20;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Grand museum plaza plinth
+  for (let z = 0; z <= 1; z++) {
+    px(z, 1, 2, 38, 26, PAL.ink);
+    px(z, 2, 3, 36, 24, z === 0 ? PAL.concMd : PAL.concLt);
+  }
+
+  // z=2..10: Left main museum exhibition wing (modern cream + glass curtain wall)
+  for (let z = 2; z <= 10; z++) {
+    px(z, 2, 5, 17, 20, PAL.ink);
+    px(z, 3, 6, 15, 18, z === 10 ? PAL.concLt : PAL.cream);
+    if (z <= 8) {
+      px(z, 4, 23, 13, 1, z % 2 === 0 ? PAL.glassDk : PAL.skyRef);
+      px(z, 3, 9, 1, 12, PAL.glassDk);
+    }
+    if (z === 10) {
+      px(z, 5, 8, 11, 14, PAL.concMd);
+      px(z, 7, 10, 7, 10, PAL.teal); // rooftop green atrium
+    }
+  }
+
+  // z=2..19: Right iconic glass Botanical Conservatory Cone/Dome (植物園玻璃溫室)
+  for (let z = 2; z <= 19; z++) {
+    const t = (z - 2) / 17;
+    const rad = Math.max(2, Math.round(9.5 * Math.sqrt(Math.max(0.04, 1 - t * 0.92))));
+    const cx = 28;
+    const cy = 15;
+    const x0 = cx - rad;
+    const y0 = cy - rad;
+    const d = rad * 2;
+    px(z, x0 - 1, y0 - 1, d + 2, d + 2, PAL.ink);
+    px(z, x0, y0, d, d, z % 2 === 0 ? PAL.cyan : PAL.skyRef);
+    if (d > 4) {
+      px(z, x0 + 1, y0 + 1, d - 2, d - 2, z >= 13 ? PAL.cyanGl : PAL.teal);
+      // Faceted steel dome ribs
+      px(z, cx, y0, 1, d, PAL.concLt);
+      px(z, x0, cy, d, 1, PAL.concLt);
+    }
+  }
+  px(19, 27, 14, 2, 2, PAL.cream);
+
+  return { canvas: c, slices };
+}
+
+function createMiyaharaStack() {
+  // 宮原眼科 (Miyahara): historic red-brick arched facade + warm golden windows + modern diagonal glass atrium roof
+  const fw = 38;
+  const fh = 28;
+  const slices = 18;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Red-brick arcade base & warm entrance steps
+  for (let z = 0; z <= 1; z++) {
+    px(z, 2, 3, 34, 22, PAL.ink);
+    px(z, 3, 4, 32, 20, PAL.concLt);
+    px(z, 15, 23, 8, 3, PAL.gold);
+  }
+
+  // z=2..12: Historic Taichung red-brick walls with arched colonnade & warm golden interior glow
+  for (let z = 2; z <= 12; z++) {
+    px(z, 2, 3, 34, 22, PAL.ink);
+    px(z, 3, 4, 32, 20, z % 2 === 0 ? PAL.brickMd : PAL.terra);
+    px(z, 5, 6, 28, 16, PAL.rustDk);
+    // Arched glowing storefront bays along front & sides
+    for (let wx = 6; wx <= 30; wx += 4) {
+      const lit = (z >= 3 && z <= 6) || (z >= 8 && z <= 11);
+      px(z, wx, 23, 2, 1, lit ? PAL.gold : PAL.ink);
+      px(z, wx, 4, 2, 1, lit ? PAL.orange : PAL.ink);
+    }
+    for (let wy = 7; wy <= 20; wy += 4) {
+      px(z, 3, wy, 1, 2, PAL.gold);
+      px(z, 34, wy, 1, 2, PAL.gold);
+    }
+    // White-cream historic stone cornice band at z=7 & z=12
+    if (z === 7 || z === 12) {
+      px(z, 2, 3, 34, 1, PAL.cream);
+      px(z, 2, 24, 34, 1, PAL.cream);
+    }
+  }
+
+  // z=13..17: Iconic modern glass-and-steel rooftop skylight atrium over the heritage brick shell
+  for (let z = 13; z <= 17; z++) {
+    const inset = z - 12;
+    const x0 = 4 + inset;
+    const y0 = 5 + inset;
+    const w = 30 - inset * 2;
+    const h = 18 - inset * 2;
+    px(z, x0 - 1, y0 - 1, w + 2, h + 2, PAL.ink);
+    px(z, x0, y0, w, h, z % 2 === 0 ? PAL.skyRef : PAL.cyan);
+    if (w > 4 && h > 4) {
+      px(z, x0 + 2, y0 + 2, w - 4, h - 4, z >= 16 ? PAL.cyanGl : PAL.glassDk);
+      // Skylight mullions
+      px(z, 18, y0, 2, h, PAL.concLt);
+    }
+  }
+
+  return { canvas: c, slices };
+}
+
+function createLeMeridienStack() {
+  // 李方艾美酒店 (Le Méridien Taichung): tall sleek curved glass luxury skyscraper with glowing crown
+  const fw = 36;
+  const fh = 28;
+  const slices = 28;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..4: Grand luxury hotel podium & illuminated porte-cochere
+  for (let z = 0; z <= 4; z++) {
+    px(z, 2, 3, 32, 22, PAL.ink);
+    px(z, 3, 4, 30, 20, z === 4 ? PAL.concLt : PAL.asphaltMd);
+    px(z, 12, 23, 12, 3, z <= 2 ? PAL.gold : PAL.cream);
+    for (let wx = 5; wx <= 29; wx += 4) {
+      px(z, wx, 23, 2, 1, PAL.gold);
+    }
+  }
+
+  // z=5..23: Sleek curved high-rise glass tower (signature silver ribs + deep blue-cyan glass + warm hotel suites)
+  for (let z = 5; z <= 23; z++) {
+    px(z, 5, 5, 26, 18, PAL.ink);
+    px(z, 6, 6, 24, 16, PAL.glassDk);
+    // Curved rounded corner bevels
+    px(z, 6, 6, 2, 2, PAL.ink);
+    px(z, 28, 6, 2, 2, PAL.ink);
+    px(z, 6, 20, 2, 2, PAL.ink);
+    px(z, 28, 20, 2, 2, PAL.ink);
+
+    // Horizontal silver-white facade banding + glowing glass windows
+    const isBand = z % 3 === 0;
+    px(z, 8, 6, 20, 1, isBand ? PAL.concLt : PAL.skyRef);
+    px(z, 8, 21, 20, 1, isBand ? PAL.concLt : PAL.skyRef);
+    px(z, 6, 8, 1, 12, isBand ? PAL.concLt : PAL.cyan);
+    px(z, 29, 8, 1, 12, isBand ? PAL.concLt : PAL.cyan);
+
+    if (!isBand) {
+      for (let wx = 9; wx <= 25; wx += 4) {
+        const suiteLit = (wx + z * 3) % 5 === 0;
+        px(z, wx, 21, 2, 1, suiteLit ? PAL.gold : PAL.cyan);
+        px(z, wx, 6, 2, 1, suiteLit ? PAL.gold : PAL.skyRef);
+      }
+    }
+  }
+
+  // z=24..27: Glowing architectural crown ring & rooftop sky-lounge lantern
+  for (let z = 24; z <= 27; z++) {
+    const ins = z - 23;
+    px(z, 5 + ins, 5 + ins, 26 - ins * 2, 18 - ins * 2, PAL.ink);
+    px(z, 6 + ins, 6 + ins, 24 - ins * 2, 16 - ins * 2, z === 25 ? PAL.gold : PAL.concLt);
+    if (z >= 26) {
+      px(z, 10, 9, 16, 10, PAL.cyanGl);
+      px(z, 13, 11, 10, 6, PAL.cream);
+    }
+  }
+
+  return { canvas: c, slices };
+}
+
+function createComicMuseumStack() {
+  // 國家漫畫博物館 (National Taiwan Museum of Comics): Japanese-style wooden heritage pavilions with dark tile roofs around a courtyard
+  const fw = 38;
+  const fh = 28;
+  const slices = 16;
+  const c = document.createElement("canvas");
+  c.width = fw * slices;
+  c.height = fh;
+  const g = c.getContext("2d");
+
+  const px = (z, x, y, w, h, col) => {
+    g.fillStyle = col;
+    g.fillRect(z * fw + x, y, w, h);
+  };
+
+  // z=0..1: Gravel courtyard & wooden engawa veranda decks
+  for (let z = 0; z <= 1; z++) {
+    px(z, 1, 2, 36, 24, PAL.ink);
+    px(z, 2, 3, 34, 22, PAL.sand);
+    px(z, 14, 10, 10, 8, PAL.teal); // inner zen garden pond/moss
+  }
+
+  // z=2..7: Twin L-shaped Japanese dark-wood heritage halls + glowing warm shoji paper windows
+  for (let z = 2; z <= 7; z++) {
+    // North main hall
+    px(z, 3, 3, 32, 8, PAL.ink);
+    px(z, 4, 4, 30, 6, PAL.bark);
+    // West & East side wings
+    px(z, 3, 11, 10, 13, PAL.ink);
+    px(z, 4, 12, 8, 11, PAL.bark);
+    px(z, 25, 11, 10, 13, PAL.ink);
+    px(z, 26, 12, 8, 11, PAL.bark);
+
+    // Warm glowing shoji doors & comic gallery windows
+    if (z >= 3 && z <= 6) {
+      for (let wx = 7; wx <= 29; wx += 5) {
+        px(z, wx, 10, 3, 1, PAL.gold);
+      }
+      px(z, 12, 14, 1, 7, PAL.cream);
+      px(z, 25, 14, 1, 7, PAL.cream);
+      // Colorful comic banner accent at entrance
+      px(z, 16, 10, 6, 1, z % 2 === 0 ? PAL.magenta : PAL.cyanGl);
+    }
+  }
+
+  // z=8..15: Sweeping dark-slate Japanese hipped tile roofs (黑瓦斜屋頂)
+  for (let z = 8; z <= 15; z++) {
+    const step = Math.floor((z - 8) * 0.55);
+    const roofCol = z % 2 === 0 ? PAL.asphaltDk : PAL.asphaltMd;
+    // Main north roof
+    if (8 - step * 2 > 0) {
+      px(z, 2 + step, 2 + step, 34 - step * 2, Math.max(2, 10 - step * 2), PAL.ink);
+      px(z, 3 + step, 3 + step, Math.max(2, 32 - step * 2), Math.max(1, 8 - step * 2), roofCol);
+    }
+    // Side wing roofs (lower height)
+    if (z <= 12) {
+      const ws = Math.floor((z - 8) * 0.5);
+      px(z, 2 + ws, 11, Math.max(2, 12 - ws * 2), 14 - ws, PAL.ink);
+      px(z, 3 + ws, 12, Math.max(1, 10 - ws * 2), 12 - ws, roofCol);
+      px(z, 24 + ws, 11, Math.max(2, 12 - ws * 2), 14 - ws, PAL.ink);
+      px(z, 25 + ws, 12, Math.max(1, 10 - ws * 2), 12 - ws, roofCol);
+    }
+  }
+  // White plaster ridge cap on main Japanese roof
+  px(15, 8, 6, 22, 2, PAL.concLt);
+
+  return { canvas: c, slices };
+}
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1208,9 +1520,19 @@ export async function loadAllAssets() {
   const mobStack = createMobilityScooterStack();
   stacks.car_mobility = new StackCache(mobStack.canvas, mobStack.slices, false);
 
-  // Procedural static sprite stack for 金錢豹 (Golden Jaguar) Taichung landmark
+  // Procedural static sprite stacks for Taichung landmarks
   const jaguarStack = createGoldenJaguarStack();
   stacks.bldg_golden_jaguar = new StackCache(jaguarStack.canvas, jaguarStack.slices, true);
+  const luceStack = createLuceChapelStack();
+  stacks.bldg_luce_chapel = new StackCache(luceStack.canvas, luceStack.slices, true);
+  const sciStack = createScienceMuseumStack();
+  stacks.bldg_science_museum = new StackCache(sciStack.canvas, sciStack.slices, true);
+  const miyaStack = createMiyaharaStack();
+  stacks.bldg_miyahara = new StackCache(miyaStack.canvas, miyaStack.slices, true);
+  const meridienStack = createLeMeridienStack();
+  stacks.bldg_le_meridien = new StackCache(meridienStack.canvas, meridienStack.slices, true);
+  const comicStack = createComicMuseumStack();
+  stacks.bldg_comic_museum = new StackCache(comicStack.canvas, comicStack.slices, true);
 
   const tiles = {};
   await Promise.all(
