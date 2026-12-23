@@ -611,7 +611,8 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
     for (const c of cars) {
       const spd = Math.hypot(c.vx, c.vy);
       const d = Math.hypot(p.x - c.x, p.y - c.y);
-      if (d < 12 && spd > 18) {
+      const hitDist = (c.radius || 8) + 4;
+      if (d < hitDist && spd > 18) {
         launchPersonFromCar(p, c, spd);
         launched = true;
         if (p.hitCooldown <= 0) {
@@ -805,7 +806,7 @@ export function updatePatrolCops(cops, dt, world, cars, player, wantedLevel, wan
       const spd = Math.hypot(c.vx, c.vy);
       if (spd < 18) continue;
       const d = Math.hypot(cop.x - c.x, cop.y - c.y);
-      if (d < 12) {
+      if (d < (c.radius || 8) + 4) {
         launchPersonFromCar(cop, c, spd);
         copLaunched = true;
         if (cop.hitCooldown <= 0) {
@@ -987,7 +988,7 @@ export function updateBlackMarketDealer(dealer, dt, world, cars, onHitDealer, on
     const spd = Math.hypot(c.vx, c.vy);
     if (spd < 18) continue;
     const d = Math.hypot(dealer.x - c.x, dealer.y - c.y);
-    if (d < 12) {
+    if (d < (c.radius || 8) + 4) {
       launchPersonFromCar(dealer, c, spd);
       if (dealer.hitCooldown <= 0) {
         dealer.hitCooldown = 1.0;

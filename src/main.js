@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261236";
+} from "./entities.js?v=20261243";
 import { drawHud } from "./hud.js?v=20261240";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -1776,6 +1776,104 @@ function initGame(assets) {
   window.__CITYRUSH__ = gameState;
 }
 
+function nudgePerson(world, p, dx, dy) {
+  const tx = p.x + dx;
+  const ty = p.y + dy;
+  if (!world.collidesCircle(tx, ty, 4)) {
+    p.x = tx;
+    p.y = ty;
+    return true;
+  }
+  let moved = false;
+  if (dx !== 0 && !world.collidesCircle(tx, p.y, 4)) {
+    p.x = tx;
+    moved = true;
+  }
+  if (dy !== 0 && !world.collidesCircle(p.x, ty, 4)) {
+    p.y = ty;
+    moved = true;
+  }
+  return moved;
+}
+
+function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, cars) {
+  const people = [];
+  if (!player.car && (player.airZ || 0) <= 2) {
+    people.push(player);
+  }
+  for (let i = 0; i < peds.length; i++) {
+    const p = peds[i];
+    if (p.downTimer <= 0 && (p.airZ || 0) <= 2) people.push(p);
+  }
+  for (let i = 0; i < patrolCops.length; i++) {
+    const cop = patrolCops[i];
+    if (cop.state !== "down" && cop.downTimer <= 0 && (cop.airZ || 0) <= 2) people.push(cop);
+  }
+  if (dealer && dealer.state !== "down" && dealer.downTimer <= 0 && (dealer.airZ || 0) <= 2) {
+    people.push(dealer);
+  }
+
+  // 1) Person-vs-Person solid separation
+  const minPersonDist = 8; // radius 4 + radius 4
+  for (let i = 0; i < people.length; i++) {
+    const a = people[i];
+    for (let j = i + 1; j < people.length; j++) {
+      const b = people[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minPersonDist) {
+        let nx, ny;
+        if (dist > 0.01) {
+          nx = dx / dist;
+          ny = dy / dist;
+        } else {
+          const ang = (i * 1.7 + j * 2.3) % (Math.PI * 2);
+          nx = Math.cos(ang);
+          ny = Math.sin(ang);
+        }
+        const overlap = minPersonDist - dist;
+        const half = overlap * 0.5;
+        const aMoved = nudgePerson(world, a, -nx * half, -ny * half);
+        const bMoved = nudgePerson(world, b, nx * half, ny * half);
+        if (!aMoved && bMoved) {
+          nudgePerson(world, b, nx * half, ny * half);
+        } else if (aMoved && !bMoved) {
+          nudgePerson(world, a, -nx * half, -ny * half);
+        }
+      }
+    }
+  }
+
+  // 2) Person-vs-Vehicle solid separation (prevents walking through parked/stopped/slow cars)
+  for (let i = 0; i < people.length; i++) {
+    const p = people[i];
+    for (let j = 0; j < cars.length; j++) {
+      const c = cars[j];
+      const minDist = (c.radius || 8) + 3.5;
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minDist) {
+        let nx, ny;
+        if (dist > 0.01) {
+          nx = dx / dist;
+          ny = dy / dist;
+        } else {
+          // Step sideways out of the vehicle heading if centered directly on it
+          nx = Math.cos(c.angle);
+          ny = Math.sin(c.angle);
+        }
+        const push = minDist - dist;
+        nudgePerson(world, p, nx * push, ny * push);
+        if (p !== player && p.wanderAngle != null) {
+          p.wanderAngle = Math.atan2(ny, nx);
+        }
+      }
+    }
+  }
+}
+
 function update(dt) {
   const gs = gameState;
   const { player, world, cars, peds } = gs;
@@ -2212,7 +2310,7 @@ function update(dt) {
         const spd = Math.hypot(c.vx, c.vy);
         if (spd < 18) continue;
         const d = Math.hypot(player.x - c.x, player.y - c.y);
-        if (d < 12) {
+        if (d < (c.radius || 8) + 4) {
           const dmg = isGod ? 0 : Math.round(12 + spd * 0.35);
           player.hp = Math.max(0, player.hp - dmg);
           player.hurtTimer = 0.9;
@@ -2689,6 +2787,9 @@ function update(dt) {
       showToast("BLACK MARKET DEALER RELOCATED!", PAL.magenta, 2.6);
     }
   );
+
+  // Solid character collisions: Person-vs-Person and Person-vs-Vehicle
+  resolveCharacterCollisions(world, player, peds, gs.patrolCops, gs.dealer, cars);
 
   // Update Bullets
   for (let i = gs.bullets.length - 1; i >= 0; i--) {
