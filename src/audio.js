@@ -1,4 +1,76 @@
-// Optional lightweight WebAudio synth SFX (engine, drift screech, crash, siren, delivery chime, door)
+// Optional lightweight WebAudio synth SFX + Extensible Dynamic BGM & Radio Synthesizer
+
+function midiToHz(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+// Extensible BGM Track Catalog (ready for future Record Store purchases: set ownedByDefault: false & price > 0)
+export const BGM_TRACKS = [
+  {
+    id: "day_cruise",
+    name: "DAY CRUISE",
+    genre: "CITY POP",
+    bpm: 108,
+    ownedByDefault: true,
+    price: 0,
+    bassWave: "triangle",
+    leadWave: "triangle",
+    kick:  [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,1,0, 1,0,0,0, 0,1,0,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+    hat:   [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1, 1,0,1,0, 1,1,1,0],
+    bass:  [41,0,41,0, 0,48,0,45, 40,0,40,0, 0,47,0,43, 38,0,38,0, 0,45,0,41, 36,0,36,0, 43,0,40,0],
+    lead:  [76,0,0,79, 81,0,79,0, 74,0,0,76, 79,0,0,0,  72,0,74,0, 76,0,79,0, 76,0,74,0, 72,0,0,0],
+    chords: {
+      0:  [65, 69, 72, 76],
+      8:  [64, 67, 71, 74],
+      16: [62, 65, 69, 72],
+      24: [60, 64, 67, 71],
+    },
+  },
+  {
+    id: "neon_night",
+    name: "NEON NIGHT",
+    genre: "SYNTHWAVE",
+    bpm: 114,
+    ownedByDefault: true,
+    price: 0,
+    bassWave: "sawtooth",
+    leadWave: "square",
+    kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+    hat:   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,1, 0,0,1,0, 0,0,1,0, 0,0,1,0, 0,1,1,0],
+    bass:  [33,0,45,0, 33,0,45,0, 29,0,41,0, 29,0,41,0, 36,0,48,0, 36,0,48,0, 31,0,43,0, 31,0,43,0],
+    lead:  [69,72,76,72, 79,0,76,0, 69,72,77,72, 76,0,0,0, 72,76,79,76, 81,0,79,0, 74,79,76,74, 72,0,0,0],
+    chords: {
+      0:  [57, 60, 64],
+      8:  [53, 57, 60],
+      16: [60, 64, 67],
+      24: [55, 59, 62],
+    },
+  },
+  {
+    id: "hot_pursuit",
+    name: "HOT PURSUIT",
+    genre: "CHASE",
+    bpm: 136,
+    ownedByDefault: true,
+    price: 0,
+    bassWave: "sawtooth",
+    leadWave: "square",
+    kick:  [1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0, 1,0,1,0, 1,0,1,0],
+    snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1, 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,1,0],
+    hat:   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1],
+    bass:  [38,38,50,38, 38,50,38,41, 34,34,46,34, 34,46,34,38, 36,36,48,36, 36,48,36,38, 33,33,45,33, 37,0,40,0],
+    lead:  [74,0,77,0, 81,0,79,77, 74,0,0,77, 82,0,81,0, 79,0,76,0, 79,0,81,79, 77,0,76,0, 73,0,76,0],
+    chords: {
+      0:  [62, 65, 69],
+      8:  [58, 62, 65],
+      16: [60, 64, 67],
+      24: [57, 61, 64],
+    },
+  },
+];
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -6,9 +78,18 @@ export class SoundEngine {
     this.masterVol = 0.8;
     this.sfxVol = 1.0;
     this.ambienceVol = 1.0;
+    this.bgmVol = 0.4;
+    this.radioMode = "auto"; // "auto" | track.id | "off"
+    this.ownedTracks = new Set(BGM_TRACKS.filter((t) => t.ownedByDefault).map((t) => t.id));
+    this.activeTrackId = "day_cruise";
+    this.bgmStep = 0;
+    this.bgmStepTimer = 0;
     this.masterGain = null;
     this.sfxGain = null;
     this.ambienceGain = null;
+    this.bgmGain = null;
+    this.bgmFilter = null;
+    this.bgmNoiseBuf = null;
     this.engineOsc = null;
     this.engineGain = null;
     this.sirenOsc = null;
@@ -27,7 +108,18 @@ export class SoundEngine {
       if (typeof d.masterVol === "number") this.masterVol = Math.max(0, Math.min(1, d.masterVol));
       if (typeof d.sfxVol === "number") this.sfxVol = Math.max(0, Math.min(1, d.sfxVol));
       if (typeof d.ambienceVol === "number") this.ambienceVol = Math.max(0, Math.min(1, d.ambienceVol));
+      if (typeof d.bgmVol === "number") this.bgmVol = Math.max(0, Math.min(1, d.bgmVol));
       if (typeof d.muted === "boolean") this.muted = d.muted;
+      if (Array.isArray(d.ownedTracks)) {
+        for (const id of d.ownedTracks) {
+          if (BGM_TRACKS.some((t) => t.id === id)) this.ownedTracks.add(id);
+        }
+      }
+      if (typeof d.radioMode === "string") {
+        if (d.radioMode === "auto" || d.radioMode === "off" || this.ownedTracks.has(d.radioMode)) {
+          this.radioMode = d.radioMode;
+        }
+      }
     } catch {
       // ignore storage errors
     }
@@ -41,7 +133,10 @@ export class SoundEngine {
           masterVol: this.masterVol,
           sfxVol: this.sfxVol,
           ambienceVol: this.ambienceVol,
+          bgmVol: this.bgmVol,
           muted: this.muted,
+          radioMode: this.radioMode,
+          ownedTracks: Array.from(this.ownedTracks),
         })
       );
     } catch {
@@ -55,6 +150,9 @@ export class SoundEngine {
     this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.masterVol, now, 0.02);
     this.sfxGain.gain.setTargetAtTime(this.sfxVol, now, 0.02);
     this.ambienceGain.gain.setTargetAtTime(this.ambienceVol, now, 0.02);
+    if (this.bgmGain) {
+      this.bgmGain.gain.setTargetAtTime(this.radioMode === "off" ? 0 : this.bgmVol, now, 0.04);
+    }
   }
 
   setMasterVolume(v) {
@@ -79,11 +177,58 @@ export class SoundEngine {
     return this.ambienceVol;
   }
 
+  setBgmVolume(v) {
+    this.bgmVol = Math.round(Math.max(0, Math.min(1, v)) * 10) / 10;
+    this.applyVolumes();
+    this.saveSettings();
+    return this.bgmVol;
+  }
+
+  // Future Record Store API: unlock & inspect BGM tracks
+  unlockTrack(trackId) {
+    if (!BGM_TRACKS.some((t) => t.id === trackId)) return false;
+    if (this.ownedTracks.has(trackId)) return false;
+    this.ownedTracks.add(trackId);
+    this.saveSettings();
+    return true;
+  }
+
+  isTrackOwned(trackId) {
+    return this.ownedTracks.has(trackId);
+  }
+
+  getOwnedTracks() {
+    return BGM_TRACKS.filter((t) => this.ownedTracks.has(t.id));
+  }
+
+  getTrackCatalog() {
+    return BGM_TRACKS.map((t) => ({ ...t, owned: this.ownedTracks.has(t.id) }));
+  }
+
+  cycleRadio(dir = 1) {
+    const modes = ["auto", ...this.getOwnedTracks().map((t) => t.id), "off"];
+    const cur = modes.indexOf(this.radioMode);
+    const next = (cur + (dir >= 0 ? 1 : -1) + modes.length) % modes.length;
+    this.radioMode = modes[next];
+    this.applyVolumes();
+    this.saveSettings();
+    return this.getRadioLabel();
+  }
+
+  getRadioLabel() {
+    if (this.radioMode === "off") return "OFF";
+    if (this.radioMode === "auto") return "AUTO";
+    const t = BGM_TRACKS.find((tr) => tr.id === this.radioMode);
+    return t ? t.name : "AUTO";
+  }
+
   getSettings() {
     return {
       masterVol: this.masterVol,
       sfxVol: this.sfxVol,
       ambienceVol: this.ambienceVol,
+      bgmVol: this.bgmVol,
+      radioLabel: this.getRadioLabel(),
       muted: this.muted,
     };
   }
@@ -110,6 +255,21 @@ export class SoundEngine {
     this.ambienceGain = this.ctx.createGain();
     this.ambienceGain.gain.value = this.ambienceVol;
     this.ambienceGain.connect(this.masterGain);
+
+    // Dedicated BGM bus with gentle warm low-pass filter (brighter in car stereo, warmer on foot)
+    this.bgmFilter = this.ctx.createBiquadFilter();
+    this.bgmFilter.type = "lowpass";
+    this.bgmFilter.frequency.value = 2200;
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = this.radioMode === "off" ? 0 : this.bgmVol;
+    this.bgmFilter.connect(this.bgmGain);
+    this.bgmGain.connect(this.masterGain);
+
+    // Reusable short white-noise buffer for BGM snare & hi-hat
+    const drumLen = Math.floor(this.ctx.sampleRate * 0.14);
+    this.bgmNoiseBuf = this.ctx.createBuffer(1, drumLen, this.ctx.sampleRate);
+    const drumData = this.bgmNoiseBuf.getChannelData(0);
+    for (let i = 0; i < drumLen; i++) drumData[i] = Math.random() * 2 - 1;
 
     // Continuous subtle engine drone
     this.engineOsc = this.ctx.createOscillator();
@@ -414,6 +574,155 @@ export class SoundEngine {
       g.connect(this.ambienceGain || this.ctx.destination);
       osc.start(now);
       osc.stop(now + 1.25);
+    }
+  }
+
+  // --- Dynamic Synth BGM & Car Radio Sequencer ---
+  updateBgm(dt, { wantedLevel = 0, riotMode = false, nightFactor = 0, inCar = false } = {}) {
+    if (!this.started || !this.ctx || this.ctx.state !== "running") return;
+    if (this.muted || this.radioMode === "off" || this.bgmVol <= 0.01) return;
+
+    const now = this.ctx.currentTime;
+    // Subtle car-stereo vs on-foot warmth
+    if (this.bgmFilter) {
+      const targetCutoff = inCar ? 2600 : 1550;
+      this.bgmFilter.frequency.setTargetAtTime(targetCutoff, now, 0.18);
+    }
+
+    // Select track based on Radio Mode (AUTO switches by Wanted/Riot/Night/Day)
+    let targetId = this.radioMode;
+    if (targetId === "auto") {
+      if (wantedLevel > 0 || riotMode) targetId = "hot_pursuit";
+      else if (nightFactor > 0.5) targetId = "neon_night";
+      else targetId = "day_cruise";
+    }
+    const track = BGM_TRACKS.find((t) => t.id === targetId) || BGM_TRACKS[0];
+    if (track.id !== this.activeTrackId) {
+      this.activeTrackId = track.id;
+      this.bgmStep = 0;
+      this.bgmStepTimer = 0;
+    }
+
+    const stepDur = 60 / track.bpm / 4; // 16th-note step duration
+    this.bgmStepTimer -= dt;
+    if (this.bgmStepTimer <= 0) {
+      this.bgmStepTimer += stepDur;
+      if (this.bgmStepTimer < -stepDur) this.bgmStepTimer = stepDur;
+      this.triggerBgmStep(track, this.bgmStep, stepDur);
+      this.bgmStep = (this.bgmStep + 1) % 32;
+    }
+  }
+
+  triggerBgmStep(track, step, stepDur) {
+    const now = this.ctx.currentTime;
+    const out = this.bgmFilter || this.bgmGain;
+    if (!out) return;
+
+    // 1. Kick drum
+    if (track.kick[step]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.1);
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    }
+
+    // 2. Snare
+    if (track.snare[step] && this.bgmNoiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgmNoiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1350;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.065, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(now);
+      src.stop(now + 0.12);
+    }
+
+    // 3. Hi-Hat
+    if (track.hat[step] && this.bgmNoiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bgmNoiseBuf;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 5200;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.022, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.038);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(out);
+      src.start(now);
+      src.stop(now + 0.045);
+    }
+
+    // 4. Bassline
+    const bassMidi = track.bass[step];
+    if (bassMidi > 0) {
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = track.bassWave || "triangle";
+      osc.frequency.setValueAtTime(midiToHz(bassMidi), now);
+      lp.type = "lowpass";
+      lp.frequency.value = track.bassWave === "sawtooth" ? 420 : 620;
+      const dur = stepDur * 1.45;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(track.bassWave === "sawtooth" ? 0.08 : 0.11, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    // 5. Lush Harmony Chords (every half-bar)
+    const chord = track.chords && track.chords[step];
+    if (chord) {
+      const dur = stepDur * 7.2;
+      for (const m of chord) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(midiToHz(m), now);
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(0.024, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      }
+    }
+
+    // 6. Lead / Arpeggio Melody
+    const leadMidi = track.lead[step];
+    if (leadMidi > 0) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = track.leadWave || "triangle";
+      osc.frequency.setValueAtTime(midiToHz(leadMidi), now);
+      const dur = stepDur * 1.5;
+      const peak = track.leadWave === "square" ? 0.028 : 0.048;
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
     }
   }
 }

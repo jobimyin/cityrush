@@ -691,8 +691,8 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     ctx.fillStyle = "rgba(13, 11, 26, 0.76)";
     ctx.fillRect(0, 0, viewW, viewH);
 
-    const sw = 212;
-    const sh = 104;
+    const sw = 216;
+    const sh = 122;
     const sx = Math.round((viewW - sw) * 0.5);
     const sy = Math.round((viewH - sh) * 0.5);
 
@@ -708,21 +708,23 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     ctx.fillStyle = PAL.concDk;
     ctx.fillRect(sx + 6, sy + 15, sw - 12, 1);
 
-    const as = audioSettings || { masterVol: 0.8, sfxVol: 1.0, ambienceVol: 1.0, muted: false };
+    const as = audioSettings || { masterVol: 0.8, sfxVol: 1.0, ambienceVol: 1.0, bgmVol: 0.4, radioLabel: "AUTO", muted: false };
     const sRows = [
       { label: "MASTER VOL",   kind: "vol", val: as.masterVol },
       { label: "SFX VOL",      kind: "vol", val: as.sfxVol },
       { label: "AMBIENCE VOL", kind: "vol", val: as.ambienceVol },
+      { label: "BGM VOL",      kind: "vol", val: as.bgmVol != null ? as.bgmVol : 0.4 },
+      { label: "RADIO [N]",    kind: "opt", text: `< ${as.radioLabel || "AUTO"} >` },
       { label: "MUTE ALL",     kind: "tog", on: as.muted },
       { label: "SHOW FPS",     kind: "tog", on: showFps },
     ];
 
     sRows.forEach((row, i) => {
-      const ry = sy + 21 + i * 14;
+      const ry = sy + 20 + i * 12;
       const sel = i === settingsMenuIdx;
       if (sel) {
         ctx.fillStyle = "rgba(72, 196, 184, 0.24)";
-        ctx.fillRect(sx + 5, ry - 2, sw - 10, 11);
+        ctx.fillRect(sx + 5, ry - 1, sw - 10, 10);
       }
       const prefix = sel ? "> " : "  ";
       drawPixelText(ctx, prefix + row.label, sx + 8, ry + 1, sel ? PAL.cream : PAL.concMd, 1);
@@ -740,6 +742,9 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
         ctx.strokeStyle = PAL.concDk;
         ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, 6);
         drawPixelText(ctx, pctStr, sx + sw - measurePixelText(pctStr, 1) - 8, ry + 1, sel ? PAL.gold : PAL.cream, 1);
+      } else if (row.kind === "opt") {
+        const col = row.text.includes("OFF") ? PAL.concDk : PAL.gold;
+        drawPixelText(ctx, row.text, sx + sw - measurePixelText(row.text, 1) - 8, ry + 1, col, 1);
       } else {
         const txt = row.on ? "ON" : "OFF";
         const col = row.on ? (row.label === "MUTE ALL" ? PAL.magenta : PAL.cyanGl) : PAL.concDk;
@@ -748,7 +753,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     });
 
     const sfoot = "[UP/DN] SEL [L/R] ADJ [ENTER] TOG";
-    drawPixelText(ctx, sfoot, Math.round((viewW - measurePixelText(sfoot, 1)) * 0.5), sy + sh - 11, PAL.concMd, 1);
+    drawPixelText(ctx, sfoot, Math.round((viewW - measurePixelText(sfoot, 1)) * 0.5), sy + sh - 10, PAL.concMd, 1);
   }
 
   // --- 10. BUSTED / WASTED OVERLAY ---

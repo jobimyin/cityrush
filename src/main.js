@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
 import { loadAllAssets } from "./assets.js?v=20261238";
-import { SoundEngine } from "./audio.js?v=20261234";
+import { SoundEngine } from "./audio.js?v=20261246";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
@@ -28,7 +28,7 @@ import {
   drawTrafficLightPole,
   drawTrafficLightGlow,
 } from "./entities.js?v=20261245";
-import { drawHud } from "./hud.js?v=20261245";
+import { drawHud } from "./hud.js?v=20261246";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -68,7 +68,7 @@ const CHEAT_TIME_LIST = [
 ];
 const TIME_RATE = 6.0; // 6 in-game minutes per real second (4 real minutes = 24h cycle)
 const CHEAT_MENU_COUNT = 13;
-const SETTINGS_MENU_COUNT = 5;
+const SETTINGS_MENU_COUNT = 7;
 const RIOT_WEAPON_POOL = ["fist", "bat", "bat", "pistol", "pistol", "smg", "grenade"];
 const MAX_WORLD_EVENTS = 3;
 const WORLD_EVENT_DEFS = [
@@ -321,6 +321,13 @@ window.addEventListener("keydown", (e) => {
   if (!keys[k] && k === "r") justPressedR = true;
   if (!keys[k] && k === "q") justPressedQ = true;
   if (!keys[k] && k === "h") justPressedH = true;
+  if (!keys[k] && k === "n") {
+    if (gameState && !gameState.busted && !gameState.wasted && !gameState.cheatMenuOpen && !gameState.settingsMenuOpen && !gameState.shopOpen) {
+      const label = sound.cycleRadio(1);
+      sound.playTone(580, 720, 0.05, "triangle", 0.04, "sfx");
+      showToast(`RADIO: ${label}`, label === "OFF" ? PAL.concMd : PAL.gold, 1.8);
+    }
+  }
   if (!keys[k] && (k === "j" || k === " ")) justPressedAttack = true;
   if (!keys[k] && ["1", "2", "3", "4", "5"].includes(k)) justPressedDigit = k;
   if (!keys[k] && k === "escape") {
@@ -383,9 +390,18 @@ function adjustSettingsItem(idx, delta) {
     sound.playCrosswalkBeep(1.0);
     showToast(`AMBIENCE VOL ${Math.round(v * 100)}%`, PAL.cyan, 1.2);
   } else if (idx === 3) {
+    const step = delta === 0 ? 0.1 : delta;
+    const v = sound.setBgmVolume(sound.bgmVol + step);
+    sound.playTone(520, 660, 0.05, "triangle", 0.04, "sfx");
+    showToast(`BGM VOL ${Math.round(v * 100)}%`, PAL.gold, 1.2);
+  } else if (idx === 4) {
+    const label = sound.cycleRadio(delta < 0 ? -1 : 1);
+    sound.playTone(580, 720, 0.05, "triangle", 0.04, "sfx");
+    showToast(`RADIO: ${label}`, label === "OFF" ? PAL.concMd : PAL.gold, 1.5);
+  } else if (idx === 5) {
     const muted = sound.toggleMute();
     showToast(muted ? "AUDIO MUTED" : "AUDIO ON", PAL.cyan, 1.4);
-  } else if (idx === 4) {
+  } else if (idx === 6) {
     showFps = !showFps;
     showToast(`SHOW FPS ${showFps ? "ON" : "OFF"}`, PAL.cyan, 1.2);
   }
@@ -3452,6 +3468,14 @@ function update(dt) {
 
   // Random Background World Events (Gatherings & Parades, max 3 concurrent)
   updateWorldEvents(dt);
+
+  // Dynamic Synth BGM & Car Radio Sequencer
+  sound.updateBgm(dt, {
+    wantedLevel: gs.wantedLevel,
+    riotMode: !!(gs.cheats && gs.cheats.riotMode),
+    nightFactor: gs.nightFactor || 0,
+    inCar: !!player.car,
+  });
 }
 
 function render() {
