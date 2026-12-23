@@ -1,6 +1,6 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
 import { loadAllAssets } from "./assets.js?v=20261238";
-import { SoundEngine } from "./audio.js?v=20261246";
+import { SoundEngine } from "./audio.js?v=20261247";
 import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {

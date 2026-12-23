@@ -78,7 +78,7 @@ export class SoundEngine {
     this.masterVol = 0.8;
     this.sfxVol = 1.0;
     this.ambienceVol = 1.0;
-    this.bgmVol = 0.4;
+    this.bgmVol = 0.6;
     this.radioMode = "auto"; // "auto" | track.id | "off"
     this.ownedTracks = new Set(BGM_TRACKS.filter((t) => t.ownedByDefault).map((t) => t.id));
     this.activeTrackId = "day_cruise";
@@ -259,7 +259,7 @@ export class SoundEngine {
     // Dedicated BGM bus with gentle warm low-pass filter (brighter in car stereo, warmer on foot)
     this.bgmFilter = this.ctx.createBiquadFilter();
     this.bgmFilter.type = "lowpass";
-    this.bgmFilter.frequency.value = 2200;
+    this.bgmFilter.frequency.value = 3200;
     this.bgmGain = this.ctx.createGain();
     this.bgmGain.gain.value = this.radioMode === "off" ? 0 : this.bgmVol;
     this.bgmFilter.connect(this.bgmGain);
@@ -585,7 +585,7 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     // Subtle car-stereo vs on-foot warmth
     if (this.bgmFilter) {
-      const targetCutoff = inCar ? 2600 : 1550;
+      const targetCutoff = inCar ? 3800 : 2600;
       this.bgmFilter.frequency.setTargetAtTime(targetCutoff, now, 0.18);
     }
 
@@ -623,9 +623,9 @@ export class SoundEngine {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(118, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.1);
-      g.gain.setValueAtTime(0.16, now);
+      osc.frequency.setValueAtTime(124, now);
+      osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
+      g.gain.setValueAtTime(0.36, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(g);
       g.connect(out);
@@ -639,9 +639,9 @@ export class SoundEngine {
       src.buffer = this.bgmNoiseBuf;
       const bp = this.ctx.createBiquadFilter();
       bp.type = "bandpass";
-      bp.frequency.value = 1350;
+      bp.frequency.value = 1400;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.065, now);
+      g.gain.setValueAtTime(0.16, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
       src.connect(bp);
       bp.connect(g);
@@ -656,9 +656,9 @@ export class SoundEngine {
       src.buffer = this.bgmNoiseBuf;
       const hp = this.ctx.createBiquadFilter();
       hp.type = "highpass";
-      hp.frequency.value = 5200;
+      hp.frequency.value = 5000;
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.022, now);
+      g.gain.setValueAtTime(0.055, now);
       g.gain.exponentialRampToValueAtTime(0.0008, now + 0.038);
       src.connect(hp);
       hp.connect(g);
@@ -676,10 +676,10 @@ export class SoundEngine {
       osc.type = track.bassWave || "triangle";
       osc.frequency.setValueAtTime(midiToHz(bassMidi), now);
       lp.type = "lowpass";
-      lp.frequency.value = track.bassWave === "sawtooth" ? 420 : 620;
+      lp.frequency.value = track.bassWave === "sawtooth" ? 540 : 780;
       const dur = stepDur * 1.45;
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(track.bassWave === "sawtooth" ? 0.08 : 0.11, now + 0.012);
+      g.gain.linearRampToValueAtTime(track.bassWave === "sawtooth" ? 0.2 : 0.26, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
       osc.connect(lp);
       lp.connect(g);
@@ -698,7 +698,7 @@ export class SoundEngine {
         osc.type = "triangle";
         osc.frequency.setValueAtTime(midiToHz(m), now);
         g.gain.setValueAtTime(0.0008, now);
-        g.gain.linearRampToValueAtTime(0.024, now + 0.04);
+        g.gain.linearRampToValueAtTime(0.065, now + 0.04);
         g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
         osc.connect(g);
         g.connect(out);
@@ -715,7 +715,7 @@ export class SoundEngine {
       osc.type = track.leadWave || "triangle";
       osc.frequency.setValueAtTime(midiToHz(leadMidi), now);
       const dur = stepDur * 1.5;
-      const peak = track.leadWave === "square" ? 0.028 : 0.048;
+      const peak = track.leadWave === "square" ? 0.085 : 0.135;
       g.gain.setValueAtTime(0.0008, now);
       g.gain.linearRampToValueAtTime(peak, now + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
