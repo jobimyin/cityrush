@@ -1,7 +1,7 @@
 // City Rush — Main Game Loop (320x180 pixel-art open-world driving MVP)
 import { loadAllAssets } from "./assets.js?v=20261238";
 import { SoundEngine } from "./audio.js?v=20261234";
-import { World, WORLD_W, WORLD_H } from "./world.js?v=20261238";
+import { World, WORLD_W, WORLD_H } from "./world.js?v=20261244";
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261234";
 import {
   WEAPONS,
@@ -27,8 +27,8 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261243";
-import { drawHud } from "./hud.js?v=20261240";
+} from "./entities.js?v=20261244";
+import { drawHud } from "./hud.js?v=20261244";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -63,6 +63,31 @@ const CHEAT_TP_LIST = ["MISSION", "BLACK MKT", "HOSPITAL", "REPAIR"];
 const CHEAT_MENU_COUNT = 12;
 const SETTINGS_MENU_COUNT = 5;
 const RIOT_WEAPON_POOL = ["fist", "bat", "bat", "pistol", "pistol", "smg", "grenade"];
+const MAX_WORLD_EVENTS = 3;
+const WORLD_EVENT_DEFS = [
+  {
+    id: "bald_fair",
+    kind: "gathering",
+    label: "BALD FAIR",
+    color: PAL.gold,
+    minCount: 12,
+    maxCount: 16,
+    durationMin: 55,
+    durationMax: 80,
+    sprite: "ped_bald",
+  },
+  {
+    id: "elder_parade",
+    kind: "parade",
+    label: "ELDER PARADE",
+    color: PAL.cyanGl,
+    minCount: 10,
+    maxCount: 13,
+    maxDuration: 115,
+    vehicleType: "car_mobility",
+    riders: ["ped_oldman", "ped_oldwoman"],
+  },
+];
 
 function pickRiotWeapon() {
   return RIOT_WEAPON_POOL[Math.floor(Math.random() * RIOT_WEAPON_POOL.length)];
@@ -416,11 +441,12 @@ function triggerCheatItem(idx) {
         p.swingTimer = 0;
         if (p.downTimer <= 0) p.state = "walk";
       }
-      // Trim excess far-away riot pedestrians back to normal density
-      while (gs.peds.length > BASE_PED_COUNT) {
+      // Trim excess far-away riot pedestrians back to normal density (preserve active World Event peds)
+      while (gs.peds.filter((p) => !p.eventId).length > BASE_PED_COUNT) {
         let farIdx = -1;
         let maxD = -1;
         for (let i = 0; i < gs.peds.length; i++) {
+          if (gs.peds[i].eventId) continue;
           const d = Math.hypot(gs.peds[i].x - player.x, gs.peds[i].y - player.y);
           if (d > maxD) { maxD = d; farIdx = i; }
         }
@@ -647,10 +673,11 @@ function maintainTraffic() {
   const gs = gameState;
   const { player, world } = gs;
 
-  // Despawn far-away idle NPC/parked cars & off-duty far patrols (never despawn player's car or actively chasing police)
+  // Despawn far-away idle NPC/parked cars & off-duty far patrols (never despawn player's car, chasing police, or active parade cars)
   for (let i = gs.cars.length - 1; i >= 0; i--) {
     const c = gs.cars[i];
     if (c === player.car) continue;
+    if (c.eventId) continue;
     if (c.role === "police" && (!c.isPatrol || c.patrolState === "chase")) continue;
     const despawnDist = (c.isPatrol || c.type === "car_mobility") ? PATROL_DESPAWN_DIST : TRAFFIC_DESPAWN_DIST;
     if (Math.hypot(c.x - player.x, c.y - player.y) > despawnDist) {
@@ -673,8 +700,8 @@ function maintainTraffic() {
     }
   }
 
-  // Keep rare Mobility Scooter (elderly rider) capped to MOBILITY_SCOOTER_COUNT (same rarity as patrol car)
-  const mobilityCount = gs.cars.filter((c) => c.type === "car_mobility" && !c.wrecked).length;
+  // Keep rare Mobility Scooter (elderly rider) capped to MOBILITY_SCOOTER_COUNT (independent of parade events)
+  const mobilityCount = gs.cars.filter((c) => c.type === "car_mobility" && !c.wrecked && !c.eventId).length;
   if (mobilityCount < MOBILITY_SCOOTER_COUNT) {
     const mobNodes = world.roadNodes.filter((n) => {
       const d = Math.hypot(n.x - player.x, n.y - player.y);
@@ -1768,6 +1795,8 @@ function initGame(assets) {
     footstepTimer: 0,
     crosswalkBeepTimer: 1.0,
     ambientEventTimer: 12 + Math.random() * 14,
+    worldEvents: [],
+    worldEventTimer: 8 + Math.random() * 6,
     fps: 60,
     showFps: false,
     showFullMap: false,
@@ -1869,6 +1898,310 @@ function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, car
         if (p !== player && p.wanderAngle != null) {
           p.wanderAngle = Math.atan2(ny, nx);
         }
+      }
+    }
+  }
+}
+
+function getScenicLandmarks(world) {
+  return world.landmarks.filter((lm) => !lm.landmarkType && !lm.isPolice);
+}
+
+function spawnGatheringEvent(def) {
+  const gs = gameState;
+  const { world } = gs;
+  const scenic = getScenicLandmarks(world);
+  if (scenic.length === 0) return false;
+
+  const busyNames = new Set(gs.worldEvents.map((e) => e.landmarkName).filter(Boolean));
+  const pool = scenic.filter((lm) => !busyNames.has(lm.name));
+  const lm = (pool.length > 0 ? pool : scenic)[Math.floor(Math.random() * (pool.length > 0 ? pool.length : scenic.length))];
+
+  const targetCount = def.minCount + Math.floor(Math.random() * (def.maxCount - def.minCount + 1));
+  const spots = [];
+  for (let tries = 0; tries < targetCount * 24 && spots.length < targetCount; tries++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 24 + Math.random() * 44;
+    const x = lm.x + Math.cos(ang) * rad;
+    const y = lm.y + Math.sin(ang) * rad;
+    if (world.collidesCircle(x, y, 5)) continue;
+    if (spots.some((s) => Math.hypot(s.x - x, s.y - y) < 8.5)) continue;
+    spots.push({ x, y });
+  }
+  if (spots.length < 10) return false;
+
+  const evId = `ev_${Math.random().toString(36).slice(2, 9)}`;
+  const isRiot = !!(gs.cheats && gs.cheats.riotMode);
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    const p = {
+      x: s.x,
+      y: s.y,
+      vx: 0,
+      vy: 0,
+      sprite: def.sprite,
+      dir: Math.floor(Math.random() * 4),
+      anim: Math.random() * 4,
+      state: "walk",
+      fleeTimer: 0,
+      wanderTimer: 0.6 + Math.random() * 2.0,
+      wanderAngle: Math.random() * Math.PI * 2,
+      hitCooldown: 0,
+      hp: 50,
+      maxHp: 50,
+      injured: false,
+      downTimer: 0,
+      airZ: 0,
+      airVz: 0,
+      tumbleAngle: 0,
+      eventId: evId,
+      eventCenterX: lm.x,
+      eventCenterY: lm.y,
+      eventRadius: 62,
+      eventDispersing: false,
+      eventPause: Math.random() < 0.45,
+      disperseBias: (Math.random() - 0.5) * 0.8,
+    };
+    if (isRiot) {
+      p.riotWeapon = pickRiotWeapon();
+      p.riotCooldown = 0.3 + Math.random() * 0.9;
+      p.swingTimer = 0;
+    }
+    gs.peds.push(p);
+  }
+
+  const duration = def.durationMin + Math.random() * (def.durationMax - def.durationMin);
+  gs.worldEvents.push({
+    id: evId,
+    defId: def.id,
+    kind: "gathering",
+    label: def.label,
+    color: def.color,
+    x: lm.x,
+    y: lm.y,
+    landmarkName: lm.name,
+    phase: "active",
+    timer: duration,
+    disperseTimer: 0,
+    glintTimer: 0.4,
+  });
+  showToast(`EVENT: ${def.label} @ ${lm.name}`, def.color, 3.0);
+  return true;
+}
+
+function spawnParadeEvent(def) {
+  const gs = gameState;
+  const { world } = gs;
+  const scenic = getScenicLandmarks(world);
+  if (scenic.length < 2) return false;
+
+  let lmA = null;
+  let lmB = null;
+  let route = null;
+  for (let tries = 0; tries < 18; tries++) {
+    const a = scenic[Math.floor(Math.random() * scenic.length)];
+    const b = scenic[Math.floor(Math.random() * scenic.length)];
+    if (a === b) continue;
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 260) continue;
+    const nA = world.getClosestRoadNode(a.x, a.y);
+    const nB = world.getClosestRoadNode(b.x, b.y);
+    const path = world.findRoadPath(nA.id, nB.id);
+    if (path.length >= 3) {
+      lmA = a;
+      lmB = b;
+      route = path;
+      break;
+    }
+  }
+  if (!lmA || !lmB || !route) return false;
+
+  const targetCount = def.minCount + Math.floor(Math.random() * (def.maxCount - def.minCount + 1));
+  const dirAngles = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+  const slots = [];
+  const maxSegs = Math.min(route.length - 1, 3);
+  for (let s = 0; s < maxSegs; s++) {
+    const n0 = world.roadNodes[route[s]];
+    const n1 = world.roadNodes[route[s + 1]];
+    const edge = n0.neighbors.find((e) => e.id === n1.id);
+    if (!edge) continue;
+    const p0 = world.getLanePoint(n0, edge.dir);
+    const p1 = world.getLanePoint(n1, edge.dir);
+    const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const steps = Math.max(1, Math.floor(segLen / 19));
+    for (let k = 1; k <= steps; k++) {
+      const t = k / (steps + 1);
+      const x = p0.x + (p1.x - p0.x) * t;
+      const y = p0.y + (p1.y - p0.y) * t;
+      if (world.collidesCircle(x, y, 6)) continue;
+      if (gs.cars.some((c) => Math.hypot(c.x - x, c.y - y) < 16)) continue;
+      if (slots.some((sl) => Math.hypot(sl.x - x, sl.y - y) < 16)) continue;
+      slots.push({
+        x,
+        y,
+        dir: edge.dir,
+        angle: dirAngles[edge.dir],
+        nextIdx: s + 1,
+        nextNodeId: n1.id,
+        targetX: p1.x,
+        targetY: p1.y,
+      });
+    }
+  }
+  if (slots.length < 10) return false;
+
+  // Use the leading slots so the convoy starts cleanly in line
+  const chosen = slots.slice(0, Math.min(targetCount, slots.length));
+  const evId = `ev_${Math.random().toString(36).slice(2, 9)}`;
+  for (let i = 0; i < chosen.length; i++) {
+    const sl = chosen[i];
+    const scooter = createCar(def.vehicleType, sl.x, sl.y, sl.angle, "npc");
+    scooter.nodeId = sl.nextNodeId;
+    scooter.dir = sl.dir;
+    scooter.targetX = sl.targetX;
+    scooter.targetY = sl.targetY;
+    scooter.cruiseSpeed = 28;
+    scooter.hasRider = true;
+    scooter.riderSprite = def.riders[i % def.riders.length];
+    scooter.eventId = evId;
+    scooter.paradeRoute = route;
+    scooter.paradeIdx = sl.nextIdx;
+    gs.cars.push(scooter);
+  }
+
+  const lead = chosen[chosen.length - 1];
+  gs.worldEvents.push({
+    id: evId,
+    defId: def.id,
+    kind: "parade",
+    label: def.label,
+    color: def.color,
+    x: lead.x,
+    y: lead.y,
+    startName: lmA.name,
+    destName: lmB.name,
+    destX: lmB.x,
+    destY: lmB.y,
+    phase: "marching",
+    timer: def.maxDuration || 115,
+  });
+  showToast(`EVENT: ${def.label} (${lmA.name}->${lmB.name})`, def.color, 3.2);
+  return true;
+}
+
+function spawnWorldEvent() {
+  const gs = gameState;
+  if (gs.worldEvents.length >= MAX_WORLD_EVENTS) return false;
+  // Slightly prefer an event type not currently active for variety
+  const activeDefs = new Set(gs.worldEvents.map((e) => e.defId));
+  const fresh = WORLD_EVENT_DEFS.filter((d) => !activeDefs.has(d.id));
+  const pool = fresh.length > 0 && Math.random() < 0.75 ? fresh : WORLD_EVENT_DEFS;
+  const def = pool[Math.floor(Math.random() * pool.length)];
+  if (def.kind === "gathering") return spawnGatheringEvent(def);
+  if (def.kind === "parade") return spawnParadeEvent(def);
+  return false;
+}
+
+function updateWorldEvents(dt) {
+  const gs = gameState;
+  const { world, player, peds, cars } = gs;
+
+  // Periodic random world event spawner (up to MAX_WORLD_EVENTS = 3 concurrent)
+  gs.worldEventTimer -= dt;
+  if (gs.worldEventTimer <= 0) {
+    if (gs.worldEvents.length < MAX_WORLD_EVENTS) {
+      spawnWorldEvent();
+    }
+    gs.worldEventTimer = 24 + Math.random() * 20;
+  }
+
+  // Clean up expired or off-screen finished event pedestrians
+  for (let i = peds.length - 1; i >= 0; i--) {
+    const p = peds[i];
+    if (p.eventExpired) {
+      peds.splice(i, 1);
+    } else if (p.eventDone && Math.hypot(p.x - player.x, p.y - player.y) > 220) {
+      peds.splice(i, 1);
+    }
+  }
+
+  for (let i = gs.worldEvents.length - 1; i >= 0; i--) {
+    const ev = gs.worldEvents[i];
+
+    if (ev.kind === "gathering") {
+      if (ev.phase === "active") {
+        ev.timer -= dt;
+        const members = peds.filter((p) => p.eventId === ev.id);
+        // Fun bald-head sun glint sparkle when player is nearby
+        if (ev.defId === "bald_fair" && members.length > 0 && Math.hypot(ev.x - player.x, ev.y - player.y) < 200) {
+          ev.glintTimer = (ev.glintTimer || 0) - dt;
+          if (ev.glintTimer <= 0) {
+            ev.glintTimer = 0.25 + Math.random() * 0.45;
+            const m = members[Math.floor(Math.random() * members.length)];
+            if (m.downTimer <= 0) {
+              spawnParticle(m.x + (Math.random() - 0.5) * 2, m.y - 11, (Math.random() - 0.5) * 6, -10, Math.random() < 0.5 ? PAL.cream : PAL.gold, 0.28, 1);
+            }
+          }
+        }
+        if (ev.timer <= 0 || members.length === 0) {
+          ev.phase = "dispersing";
+          ev.disperseTimer = 14.0;
+          for (const m of members) {
+            m.eventDispersing = true;
+            m.eventPause = false;
+          }
+        }
+      } else {
+        ev.disperseTimer -= dt;
+        for (let j = peds.length - 1; j >= 0; j--) {
+          const p = peds[j];
+          if (p.eventId !== ev.id) continue;
+          if (Math.hypot(p.x - player.x, p.y - player.y) > 240) {
+            peds.splice(j, 1);
+          }
+        }
+        if (ev.disperseTimer <= 0) {
+          for (let j = peds.length - 1; j >= 0; j--) {
+            const p = peds[j];
+            if (p.eventId !== ev.id) continue;
+            if (Math.hypot(p.x - player.x, p.y - player.y) > 190) {
+              peds.splice(j, 1);
+            } else {
+              // Let nearby dispersing peds walk away naturally until off-screen
+              p.eventId = null;
+              p.eventDone = true;
+            }
+          }
+          gs.worldEvents.splice(i, 1);
+        }
+      }
+    } else if (ev.kind === "parade") {
+      ev.timer -= dt;
+      let sumX = 0;
+      let sumY = 0;
+      let activeCount = 0;
+      for (const c of cars) {
+        if (c.eventId !== ev.id) continue;
+        if (c === player.car || c.role !== "npc" || c.wrecked || !c.hasRider) {
+          c.eventId = null;
+          c.paradeRoute = null;
+          continue;
+        }
+        sumX += c.x;
+        sumY += c.y;
+        activeCount++;
+      }
+      if (activeCount > 0) {
+        ev.x = sumX / activeCount;
+        ev.y = sumY / activeCount;
+      }
+      if (activeCount === 0 || ev.timer <= 0) {
+        for (const c of cars) {
+          if (c.eventId !== ev.id) continue;
+          c.eventId = null;
+          c.paradeRoute = null;
+          pickNextTrafficTarget(c, world);
+        }
+        gs.worldEvents.splice(i, 1);
       }
     }
   }
@@ -3034,6 +3367,9 @@ function update(dt) {
       }
     }
   }
+
+  // Random Background World Events (Gatherings & Parades, max 3 concurrent)
+  updateWorldEvents(dt);
 }
 
 function render() {
@@ -3471,6 +3807,39 @@ function render() {
     ctx.strokeStyle = col;
     ctx.strokeRect(bx + 0.5, by + 0.5, tw + 5, 8);
     drawPixelText(ctx, lm.name, bx + 3, by + 2, col, 1);
+  }
+
+  // 7.6 In-World Floating Banners for Active Random World Events
+  if (gs.worldEvents && gs.worldEvents.length > 0) {
+    for (const ev of gs.worldEvents) {
+      if (ev.phase === "dispersing") continue;
+      const ex = Math.round(ev.x - camX);
+      const ey = Math.round(ev.y - camY - (ev.kind === "gathering" ? 46 : 24));
+      if (ex < -70 || ex > VIEW_W + 70 || ey < -20 || ey > VIEW_H + 20) continue;
+      const evCol = ev.color || PAL.gold;
+      const pulseCol = Math.floor(gs.time * 4) % 2 === 0 ? evCol : PAL.cream;
+      // Festive bunting sparkles for gathering events
+      if (ev.kind === "gathering") {
+        const cx = Math.round(ev.x - camX);
+        const cy = Math.round(ev.y - camY);
+        ctx.save();
+        ctx.strokeStyle = evCol;
+        ctx.globalAlpha = 0.35 + 0.15 * Math.sin(gs.time * 4);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const badge = `* ${ev.label}`;
+      const tw = measurePixelText(badge, 1);
+      const bx = Math.round(ex - tw * 0.5) - 3;
+      const by = ey - 4;
+      ctx.fillStyle = "rgba(13, 11, 26, 0.86)";
+      ctx.fillRect(bx, by, tw + 6, 9);
+      ctx.strokeStyle = pulseCol;
+      ctx.strokeRect(bx + 0.5, by + 0.5, tw + 5, 8);
+      drawPixelText(ctx, badge, bx + 3, by + 2, pulseCol, 1);
+    }
   }
 
   // 8. Subtle Sunset-Harbor Dusk Color Grade

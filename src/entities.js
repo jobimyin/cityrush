@@ -224,7 +224,28 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
   const dist = Math.hypot(dx, dy);
 
   if (dist < 22) {
-    pickNextTrafficTarget(car, world);
+    if (car.paradeRoute && car.paradeRoute.length > 0) {
+      const nextIdx = (car.paradeIdx || 0) + 1;
+      if (nextIdx < car.paradeRoute.length) {
+        const curNode = world.roadNodes[car.nodeId];
+        const nextId = car.paradeRoute[nextIdx];
+        const edge = curNode && curNode.neighbors.find((e) => e.id === nextId);
+        car.paradeIdx = nextIdx;
+        if (edge) car.dir = edge.dir;
+        car.nodeId = nextId;
+        const targetNode = world.roadNodes[nextId];
+        const pt = world.getLanePoint(targetNode, car.dir);
+        car.targetX = pt.x;
+        car.targetY = pt.y;
+      } else {
+        car.paradeFinished = true;
+        car.paradeRoute = null;
+        car.eventId = null;
+        pickNextTrafficTarget(car, world);
+      }
+    } else {
+      pickNextTrafficTarget(car, world);
+    }
   }
 
   const desiredAngle = Math.atan2(-dx, dy);
@@ -365,8 +386,8 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
       // Steer away from blocker (or flip side each attempt)
       car.maneuverSteer = blockerSide !== 0 ? blockerSide : -car.maneuverSteer;
       car.maneuverTimer = 0.75 + Math.random() * 0.3;
-      // Occasionally pick a fresh turn to route around a persistent blockage
-      if (Math.random() < 0.5) pickNextTrafficTarget(car, world);
+      // Occasionally pick a fresh turn to route around a persistent blockage (skip for parade convoy)
+      if (!car.paradeRoute && Math.random() < 0.5) pickNextTrafficTarget(car, world);
       return;
     }
   } else {
@@ -540,7 +561,8 @@ function launchPersonFromCar(person, car, spd) {
 export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPedFlee = null) {
   for (const p of peds) {
     // Stream pedestrians around the player so every Taichung district stays lively
-    if (Math.hypot(p.x - player.x, p.y - player.y) > 390) {
+    // (Skip streaming for active World Event participants so gatherings stay at their landmark)
+    if (!p.eventId && Math.hypot(p.x - player.x, p.y - player.y) > 390) {
       const n = pickSidewalkNodeNear(world, player.x, player.y, 185, 340);
       p.x = n.x;
       p.y = n.y;
@@ -594,6 +616,10 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
       if (!world.collidesCircle(nx, p.y, 4)) p.x = nx;
       if (!world.collidesCircle(p.x, ny, 4)) p.y = ny;
       if (p.downTimer <= 0) {
+        if (p.eventId || p.eventDone) {
+          p.eventExpired = true;
+          continue;
+        }
         const n = pickSidewalkNodeNear(world, player.x, player.y, 180, 340);
         p.x = n.x;
         p.y = n.y;
@@ -650,6 +676,40 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
     } else if (p.state === "flee") {
       p.fleeTimer -= dt;
       if (p.fleeTimer <= 0) p.state = "walk";
+    } else if (p.eventDispersing && p.eventCenterX != null) {
+      // Event ended -> walk away from the gathering landmark to disperse
+      const ang = Math.atan2(p.y - p.eventCenterY, p.x - p.eventCenterX) + (p.disperseBias || 0);
+      const dispSpd = p.injured ? 12 : 22;
+      p.vx = Math.cos(ang) * dispSpd;
+      p.vy = Math.sin(ang) * dispSpd;
+    } else if (p.eventId && p.eventCenterX != null) {
+      // Gathering participant -> mingle & stroll within the landmark plaza
+      p.wanderTimer -= dt;
+      const dxC = p.eventCenterX - p.x;
+      const dyC = p.eventCenterY - p.y;
+      const distC = Math.hypot(dxC, dyC);
+      const maxR = p.eventRadius || 60;
+      if (distC > maxR) {
+        p.wanderAngle = Math.atan2(dyC, dxC) + (Math.random() - 0.5) * 0.6;
+        p.eventPause = false;
+        p.wanderTimer = 1.0 + Math.random() * 1.4;
+      } else if (p.wanderTimer <= 0) {
+        p.wanderTimer = 1.0 + Math.random() * 2.2;
+        if (Math.random() < 0.42) {
+          p.eventPause = true;
+        } else {
+          p.eventPause = false;
+          p.wanderAngle = Math.random() * Math.PI * 2;
+        }
+      }
+      if (p.eventPause) {
+        p.vx = 0;
+        p.vy = 0;
+      } else {
+        const walkSpd = p.injured ? 9 : 14;
+        p.vx = Math.cos(p.wanderAngle) * walkSpd;
+        p.vy = Math.sin(p.wanderAngle) * walkSpd;
+      }
     } else {
       p.wanderTimer -= dt;
       if (p.wanderTimer <= 0) {

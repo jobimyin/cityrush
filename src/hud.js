@@ -510,6 +510,39 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
       drawPixelText(ctx, bmLabel, bmLx, bmLy, PAL.magenta, 1, PAL.ink);
     }
 
+    // Active Random World Events on Full Map (Gatherings & Parades)
+    if (gs.worldEvents && gs.worldEvents.length > 0) {
+      for (const ev of gs.worldEvents) {
+        const ex = Math.round(mx + ev.x / TILE);
+        const ey = Math.round(my + ev.y / TILE);
+        const evCol = ev.color || PAL.gold;
+        if (ev.kind === "parade" && ev.destX != null) {
+          const dx = Math.round(mx + ev.destX / TILE);
+          const dy = Math.round(my + ev.destY / TILE);
+          ctx.save();
+          ctx.strokeStyle = evCol;
+          ctx.globalAlpha = 0.6;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(dx, dy);
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = evCol;
+          ctx.fillRect(dx - 1, dy - 1, 2, 2);
+        }
+        const pulse = Math.floor(time * 6) % 2 === 0;
+        ctx.fillStyle = pulse ? evCol : PAL.cream;
+        ctx.fillRect(ex - 2, ey - 2, 4, 4);
+        ctx.fillStyle = PAL.ink;
+        ctx.fillRect(ex - 1, ey - 1, 2, 2);
+        const elw = measurePixelText(ev.label, 1);
+        const elx = Math.max(mx + 2, Math.min(mx + MAP_W - elw - 2, Math.round(ex - elw * 0.5)));
+        const ely = Math.min(my + MAP_H - 7, ey + 4);
+        drawPixelText(ctx, ev.label, elx, ely, evCol, 1, PAL.ink);
+      }
+    }
+
     // Player blinking marker
     ctx.fillStyle = Math.floor(time * 8) % 2 === 0 ? PAL.cream : PAL.gold;
     ctx.fillRect(Math.round(mx + ptx - 1), Math.round(my + pty - 1), 3, 3);

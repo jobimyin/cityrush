@@ -905,6 +905,38 @@ export class World {
     return this.roadNodes[step];
   }
 
+  findRoadPath(fromId, toId) {
+    if (fromId === toId) return [fromId];
+    const visited = new Uint8Array(this.roadNodes.length);
+    const parent = new Int16Array(this.roadNodes.length).fill(-1);
+    const queue = [fromId];
+    visited[fromId] = 1;
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur === toId) break;
+      const node = this.roadNodes[cur];
+      for (let i = 0; i < node.neighbors.length; i++) {
+        const nid = node.neighbors[i].id;
+        if (!visited[nid]) {
+          visited[nid] = 1;
+          parent[nid] = cur;
+          queue.push(nid);
+        }
+      }
+    }
+    if (parent[toId] === -1) return [fromId];
+    const path = [];
+    let cur = toId;
+    while (cur !== -1) {
+      path.push(cur);
+      if (cur === fromId) break;
+      cur = parent[cur];
+    }
+    path.reverse();
+    return path;
+  }
+
   buildSpatialGrids() {
     for (const b of this.colliders) {
       const c0 = Math.max(0, Math.floor(b.x / CELL_SIZE));
