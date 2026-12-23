@@ -215,8 +215,8 @@ const touchInput = {
   menuNavCooldown: 0,
 };
 
-const GARAGE_MAX_LV = 3;
-const GARAGE_UPGRADE_PRICES = [400, 800, 1400];
+const GARAGE_MAX_LV = 5;
+const GARAGE_UPGRADE_PRICES = [400, 800, 1400, 2200, 3200];
 
 function getCarRepairCost(car) {
   if (!car) return 0;
