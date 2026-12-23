@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261245";
+} from "./entities.js?v=20261249";
 import { drawHud } from "./hud.js?v=20261246";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
@@ -1917,9 +1917,15 @@ function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, car
           nudgePerson(world, a, -nx * half, -ny * half);
         }
 
-        // Sprinting into an NPC launches BOTH the player and the NPC flying!
-        if ((a === player || b === player) && player.sprinting && (player.airZ || 0) <= 0 && (player.ragdollTimer || 0) <= 0) {
-          const npc = a === player ? b : a;
+        // Sprinting into an NPC (or a panicked runner slamming into the player) launches BOTH flying!
+        const npc = a === player ? b : a;
+        const playerCollision = a === player || b === player;
+        const fastImpact =
+          playerCollision &&
+          (player.airZ || 0) <= 0 &&
+          (player.ragdollTimer || 0) <= 0 &&
+          (player.sprinting || (npc.panicRunner && npc.state === "flee"));
+        if (fastImpact) {
           const px = a === player ? nx : -nx;
           const py = a === player ? ny : -ny;
           npc.vx = px * 118;
@@ -1928,6 +1934,19 @@ function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, car
           npc.airVz = 72;
           npc.tumbleAngle = 0;
           npc.hitCooldown = 0.6;
+
+          const isCop = patrolCops.includes(npc);
+          if (isCop) {
+            npc.state = "chase";
+            npc.alertTimer = 1.6;
+            if (player.sprinting) {
+              addWanted(1);
+              showToast("TACKLED POLICE OFFICER! +1 STAR!", PAL.magenta, 2.0);
+            }
+          } else if (npc !== dealer) {
+            npc.state = "flee";
+            npc.fleeTimer = 2.6;
+          }
 
           player.knockVx = -px * 96;
           player.knockVy = -py * 96;
@@ -1972,7 +1991,22 @@ function resolveCharacterCollisions(world, player, peds, patrolCops, dealer, car
         }
         const push = minDist - dist;
         nudgePerson(world, p, nx * push, ny * push);
-        if (p !== player && p.wanderAngle != null) {
+        if (p === player && player.sprinting && (player.airZ || 0) <= 0 && (player.ragdollTimer || 0) <= 0) {
+          player.knockVx = nx * 96;
+          player.knockVy = ny * 96;
+          player.airZ = 3.5;
+          player.airVz = 64;
+          player.tumbleAngle = 0;
+          player.ragdollTimer = 0.45;
+          player.sprinting = false;
+          gameState.shake = Math.min(3.5, gameState.shake + 2.2);
+          sound.playMelee(false);
+          for (let k = 0; k < 5; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 18 + Math.random() * 28;
+            spawnParticle(player.x, player.y - 4, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.gold : PAL.cream, 0.3, 2);
+          }
+        } else if (p !== player && p.wanderAngle != null) {
           p.wanderAngle = Math.atan2(ny, nx);
         }
       }
@@ -2731,8 +2765,33 @@ function update(dt) {
           : (player.hp < 35 ? 38 : 54);
         const nx = player.x + mx * walkSpeed * dt;
         const ny = player.y + my * walkSpeed * dt;
-        if (!world.collidesCircle(nx, player.y, 4)) player.x = nx;
-        if (!world.collidesCircle(player.x, ny, 4)) player.y = ny;
+        const hitWallX = mx !== 0 && world.collidesCircle(nx, player.y, 4);
+        const hitWallY = my !== 0 && world.collidesCircle(player.x, ny, 4);
+        if (!hitWallX) player.x = nx;
+        if (!hitWallY) player.y = ny;
+
+        // Sprinting headlong into a building, lamp post, or solid obstacle launches the player back!
+        if (sprinting && (hitWallX || hitWallY)) {
+          let bx = hitWallX ? -Math.sign(mx) : -mx * 0.4;
+          let by = hitWallY ? -Math.sign(my) : -my * 0.4;
+          const bl = Math.hypot(bx, by) || 1;
+          bx /= bl;
+          by /= bl;
+          player.knockVx = bx * 96;
+          player.knockVy = by * 96;
+          player.airZ = 3.5;
+          player.airVz = 64;
+          player.tumbleAngle = 0;
+          player.ragdollTimer = 0.45;
+          player.sprinting = false;
+          gs.shake = Math.min(3.5, gs.shake + 2.4);
+          sound.playMelee(false);
+          for (let k = 0; k < 5; k++) {
+            const pa = Math.random() * Math.PI * 2;
+            const ps = 18 + Math.random() * 28;
+            spawnParticle(player.x, player.y - 4, Math.cos(pa) * ps, Math.sin(pa) * ps, k % 2 ? PAL.gold : PAL.concMd, 0.3, 2);
+          }
+        }
 
         player.anim += dt * (sprinting ? 14.5 : 9);
         gs.footstepTimer -= dt;

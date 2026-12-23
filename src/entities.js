@@ -675,7 +675,15 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
       p.vy = Math.sin(ang) * fleeSpd;
     } else if (p.state === "flee") {
       p.fleeTimer -= dt;
-      if (p.fleeTimer <= 0) p.state = "walk";
+      if (p.panicRunner) {
+        const runSpd = p.injured ? 26 : 54;
+        p.vx = Math.cos(p.wanderAngle) * runSpd;
+        p.vy = Math.sin(p.wanderAngle) * runSpd;
+      }
+      if (p.fleeTimer <= 0) {
+        p.state = "walk";
+        p.panicRunner = false;
+      }
     } else if (p.eventDispersing && p.eventCenterX != null) {
       // Event ended -> walk away from the gathering landmark to disperse
       const ang = Math.atan2(p.y - p.eventCenterY, p.x - p.eventCenterX) + (p.disperseBias || 0);
@@ -715,10 +723,22 @@ export function updatePedestrians(peds, dt, world, cars, player, onHitPed, onPed
       if (p.wanderTimer <= 0) {
         p.wanderTimer = 1.5 + Math.random() * 2.5;
         p.wanderAngle = Math.floor(Math.random() * 4) * (Math.PI / 2);
+        // Occasionally a pedestrian spontaneously panics and sprints down the street!
+        if (!p.injured && Math.random() < 0.075) {
+          p.state = "flee";
+          p.panicRunner = true;
+          p.fleeTimer = 3.5 + Math.random() * 3.0;
+          if (onPedFlee) onPedFlee(p);
+          const runSpd = 54;
+          p.vx = Math.cos(p.wanderAngle) * runSpd;
+          p.vy = Math.sin(p.wanderAngle) * runSpd;
+        }
       }
-      const walkSpd = p.injured ? 10 : 16;
-      p.vx = Math.cos(p.wanderAngle) * walkSpd;
-      p.vy = Math.sin(p.wanderAngle) * walkSpd;
+      if (p.state === "walk") {
+        const walkSpd = p.injured ? 10 : 16;
+        p.vx = Math.cos(p.wanderAngle) * walkSpd;
+        p.vy = Math.sin(p.wanderAngle) * walkSpd;
+      }
     }
 
     const nx = p.x + p.vx * dt;
