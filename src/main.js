@@ -27,7 +27,7 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261250";
+} from "./entities.js?v=20261251";
 import { drawHud } from "./hud.js?v=20261246";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";

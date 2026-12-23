@@ -189,6 +189,31 @@ export function pickNextTrafficTarget(car, world) {
   car.targetY = pt.y;
 }
 
+function rerouteNpcCar(car, world) {
+  const nearNode = world.getClosestRoadNode(car.x, car.y);
+  if (!nearNode || !nearNode.neighbors.length) return false;
+
+  const blockedDir = car.dir;
+  const oppDir = (blockedDir + 2) % 4;
+  // Prefer a side street (left/right turn) to bypass the blockage; fall back to U-turn if needed
+  let options = nearNode.neighbors.filter((e) => e.dir !== blockedDir && e.dir !== oppDir);
+  if (options.length === 0) {
+    options = nearNode.neighbors.filter((e) => e.dir !== blockedDir);
+  }
+  if (options.length === 0) {
+    options = nearNode.neighbors;
+  }
+
+  const choice = options[Math.floor(Math.random() * options.length)];
+  car.dir = choice.dir;
+  car.nodeId = choice.id;
+  const targetNode = world.roadNodes[choice.id];
+  const pt = world.getLanePoint(targetNode, car.dir);
+  car.targetX = pt.x;
+  car.targetY = pt.y;
+  return true;
+}
+
 function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -208,15 +233,40 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     return;
   }
 
-  // Phase 1 of unstuck maneuver: reverse while turning wheel to create space
+  // Phase 1 of unstuck maneuver: reverse while turning nose toward the new alternate route
   if (car.maneuverTimer > 0) {
     car.waitingAtLight = false;
     car.maneuverTimer -= dt;
-    stepCarPhysics(car, { throttle: -0.58, steer: car.maneuverSteer, handbrake: false }, dt, world);
-    if (car.maneuverTimer <= 0) {
-      car.bypassTimer = 0.95; // Phase 2: pull forward & swing around obstacle
+    // Stop reversing early if another vehicle is directly behind us
+    const fwdRev = forwardVec(car.angle);
+    const rightRev = { x: -fwdRev.y, y: fwdRev.x };
+    let rearBlocked = false;
+    for (const other of allCars) {
+      if (other === car) continue;
+      const ox = other.x - car.x;
+      const oy = other.y - car.y;
+      const ahead = ox * fwdRev.x + oy * fwdRev.y;
+      const lateral = Math.abs(ox * rightRev.x + oy * rightRev.y);
+      if (ahead < -6 && ahead > -22 && lateral < 10.5) {
+        rearBlocked = true;
+        break;
+      }
     }
-    return;
+    if (rearBlocked) {
+      car.maneuverTimer = 0;
+      car.bypassTimer = 0.7;
+    } else {
+      stepCarPhysics(car, { throttle: -0.62, steer: car.maneuverSteer, handbrake: false }, dt, world, (c, intensity) => {
+        if (intensity > 0.12) {
+          c.maneuverTimer = 0;
+          c.bypassTimer = 0.7;
+        }
+      });
+      if (car.maneuverTimer <= 0) {
+        car.bypassTimer = 0.7; // Phase 2: pull forward onto the alternate route
+      }
+      return;
+    }
   }
 
   const dx = car.targetX - car.x;
@@ -252,12 +302,12 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
   const diff = normalizeAngle(desiredAngle - car.angle);
   let steer = Math.max(-1, Math.min(1, diff * 2.1));
 
-  // Phase 2 of unstuck maneuver: swing forward around obstacle
+  // Phase 2 of unstuck maneuver: pull forward smoothly toward the new alternate route
   if (car.bypassTimer > 0) {
     car.waitingAtLight = false;
     car.bypassTimer -= dt;
-    steer = -car.maneuverSteer * 0.85;
-    stepCarPhysics(car, { throttle: 0.36, steer, handbrake: false }, dt, world, (c, intensity) => {
+    const turnSteer = Math.abs(diff) > 0.15 ? Math.max(-1, Math.min(1, diff * 2.4)) : -car.maneuverSteer * 0.65;
+    stepCarPhysics(car, { throttle: 0.42, steer: turnSteer, handbrake: false }, dt, world, (c, intensity) => {
       if (intensity > 0.12) {
         c.bypassTimer = 0;
         c.maneuverSteer = -c.maneuverSteer;
@@ -375,23 +425,39 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     }
   }
 
-  // Detect jam / stall and trigger reverse-and-steer maneuver ("挪車") — never while patiently waiting at a red light!
+  // Detect jam / stall -> reverse & reroute onto a different street! (never while patiently waiting at a red light)
   if (waitingForSignal) {
     car.stuckTimer = 0;
   } else if (curSpd < 8) {
     car.stuckTimer += dt;
     if (car.stuckTimer >= (car.stuckLimit || 1.0)) {
       car.stuckTimer = 0;
-      car.stuckLimit = 0.75 + Math.random() * 0.6;
-      // Steer away from blocker (or flip side each attempt)
-      car.maneuverSteer = blockerSide !== 0 ? blockerSide : -car.maneuverSteer;
-      car.maneuverTimer = 0.75 + Math.random() * 0.3;
-      // Occasionally pick a fresh turn to route around a persistent blockage (skip for parade convoy)
-      if (!car.paradeRoute && Math.random() < 0.5) pickNextTrafficTarget(car, world);
+      car.stuckLimit = 0.8 + Math.random() * 0.55;
+      car.stuckCount = (car.stuckCount || 0) + 1;
+
+      // Pick a different road away from the blockage (parade cars only detach if deadlocked >= 3 times)
+      if (!car.paradeRoute || car.stuckCount >= 3) {
+        if (car.paradeRoute && car.stuckCount >= 3) {
+          car.paradeRoute = null;
+          car.eventId = null;
+        }
+        rerouteNpcCar(car, world);
+      }
+
+      // Angle reverse steering so backing up swings the nose directly toward the new alternate route
+      const newDesired = Math.atan2(-(car.targetX - car.x), car.targetY - car.y);
+      const newDiff = normalizeAngle(newDesired - car.angle);
+      if (Math.abs(newDiff) > 0.2) {
+        car.maneuverSteer = newDiff >= 0 ? -1 : 1;
+      } else {
+        car.maneuverSteer = blockerSide !== 0 ? blockerSide : -car.maneuverSteer;
+      }
+      car.maneuverTimer = 0.85 + Math.random() * 0.35;
       return;
     }
   } else {
     car.stuckTimer = Math.max(0, car.stuckTimer - dt * 2);
+    if (curSpd > 18) car.stuckCount = 0;
   }
 
   let throttle = 0;
