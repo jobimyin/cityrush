@@ -29,8 +29,8 @@ import {
   drawCarLights,
   drawTrafficLightPole,
   drawTrafficLightGlow,
-} from "./entities.js?v=20261256";
-import { drawHud } from "./hud.js?v=20261256";
+} from "./entities.js?v=20261263";
+import { drawHud } from "./hud.js?v=20261263";
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
 
@@ -93,8 +93,23 @@ const WORLD_EVENT_DEFS = [
     minCount: 10,
     maxCount: 13,
     maxDuration: 115,
+    cruiseSpeed: 28,
     vehicleType: "car_mobility",
     riders: ["ped_oldman", "ped_oldwoman"],
+  },
+  {
+    id: "biker_gang",
+    kind: "parade",
+    label: "BIKER GANG",
+    color: PAL.magenta,
+    nightOnly: true,
+    isRacer: true,
+    minCount: 10,
+    maxCount: 13,
+    maxDuration: 105,
+    cruiseSpeed: 104,
+    vehicleType: "car_scooter",
+    riders: ["ped_a", "ped_b", "ped_bald", "ped_woman"],
   },
   {
     id: "zombie_outbreak",
@@ -483,7 +498,7 @@ window.addEventListener("keydown", (e) => {
     }
   }
   if (!keys[k] && (k === "j" || k === " ")) justPressedAttack = true;
-  if (!keys[k] && ["1", "2", "3", "4", "5"].includes(k)) justPressedDigit = k;
+  if (!keys[k] && ["1", "2", "3", "4", "5", "6"].includes(k)) justPressedDigit = k;
   if (!keys[k] && k === "escape") {
     if (gameState && (gameState.shopOpen || gameState.garageOpen)) {
       gameState.shopOpen = false;
@@ -667,6 +682,7 @@ function triggerCheatItem(idx) {
     player.ownedWeapons.pistol = true;
     player.ownedWeapons.smg = true;
     player.ownedWeapons.grenade = true;
+    player.ownedWeapons.gravity = true;
     player.ammo.pistol = Math.max(player.ammo.pistol, 99);
     player.ammo.smg = Math.max(player.ammo.smg, 240);
     player.ammo.grenade = Math.max(player.ammo.grenade, 15);
@@ -869,7 +885,7 @@ function maintainTraffic() {
     const c = gs.cars[i];
     if (c === player.car) continue;
     if (c.eventId) continue;
-    if (c.role === "police" && (!c.isPatrol || c.patrolState === "chase")) continue;
+    if (c.role === "police" && (!c.isPatrol || c.patrolState === "chase" || c.chaseRacerTarget)) continue;
     const despawnDist = (c.isPatrol || c.type === "car_mobility") ? PATROL_DESPAWN_DIST : TRAFFIC_DESPAWN_DIST;
     if (Math.hypot(c.x - player.x, c.y - player.y) > despawnDist) {
       gs.cars.splice(i, 1);
@@ -1320,6 +1336,7 @@ function detonateGrenade(g) {
       const falloff = 1 - (dist / radius) * 0.6;
       const nx = dist > 0.1 ? dx / dist : 1;
       const ny = dist > 0.1 ? dy / dist : 0;
+      const wasAlive = p.hp > 0;
       const dmg = Math.round(75 * falloff);
       p.hp = Math.max(0, p.hp - dmg);
       p.injured = true;
@@ -1339,8 +1356,22 @@ function detonateGrenade(g) {
         hitCop = true;
         p.state = p.hp <= 0 ? "down" : "chase";
         if (p.hp <= 0) p.downTimer = 10.0;
+      } else if (p.specialType === "alien") {
+        if (p.abductTarget) {
+          p.abductTarget.abductedBy = null;
+          p.abductTarget = null;
+          p.abductTimer = 0;
+        }
+        if (g.byPlayer !== false) p.provokedTimer = 18.0;
+        if (p.hp <= 0 && wasAlive) {
+          p.state = "down";
+          p.downTimer = 8.0;
+          if (g.byPlayer !== false) grantAlienDefeatReward();
+        } else if (p.hp > 0) {
+          p.wantBlink = true;
+        }
       } else {
-        hitCiv = true;
+        if (!p.isSpecialNpc) hitCiv = true;
         p.state = p.hp <= 0 ? "down" : "flee";
         if (p.hp <= 0) p.downTimer = 10.0;
         else p.fleeTimer = 4.0;
@@ -1379,6 +1410,21 @@ function detonateGrenade(g) {
     if (hitCop) addWanted(2);
     else if (hitCiv) addWanted(1);
     else alertNearbyPatrols(g.x, g.y, 1, "EXPLOSION");
+  }
+}
+
+function grantAlienDefeatReward() {
+  const gs = gameState;
+  const { player } = gs;
+  gs.cash += 800;
+  sound.playCash();
+  const newlyUnlocked = !player.ownedWeapons.gravity;
+  player.ownedWeapons.gravity = true;
+  if (newlyUnlocked) {
+    player.weapon = "gravity";
+    showToast("ALIEN DEFEATED! +$800 + GRAV WAVE!", PAL.cyanGl, 3.0);
+  } else {
+    showToast("ALIEN DEFEATED! +$800 BOUNTY!", PAL.cyanGl, 2.6);
   }
 }
 
@@ -1442,9 +1488,7 @@ function hitPersonWithWeapon(p, dmg, kx, ky, isCop, isDealer, byPlayer = true, l
         p.state = "down";
         p.downTimer = 8.0;
         if (byPlayer) {
-          gs.cash += 800;
-          sound.playCash();
-          showToast("ALIEN DEFEATED! +$800 BOUNTY!", PAL.cyanGl, 2.6);
+          grantAlienDefeatReward();
         }
       } else if (p.hp > 0) {
         p.wantBlink = true;
@@ -1491,7 +1535,7 @@ function setPlayerDirFromAngle(player, ang) {
   }
 }
 
-function performWeaponAttack(aimAngle) {
+function performWeaponAttack(aimAngle, targetX = null, targetY = null) {
   const gs = gameState;
   const { player, peds, patrolCops, dealer, cars } = gs;
   if (player.car || player.airZ > 0 || player.ragdollTimer > 0) return;
@@ -1621,6 +1665,62 @@ function performWeaponAttack(aimAngle) {
       fuse: 1.7,
     });
     alertNearbyPatrols(player.x, player.y, 1, "EXPLOSIVE");
+    return;
+  }
+
+  if (w.kind === "gravity") {
+    player.attackCooldown = w.cooldown;
+    const tx = targetX !== null ? targetX : player.x + Math.cos(aimAngle) * 72;
+    const ty = targetY !== null ? targetY : player.y + Math.sin(aimAngle) * 72;
+    const radius = w.radius || 28;
+
+    spawnAlienSkyBeam(tx, ty, PAL.magenta, 0.6, 16);
+    sound.playAlienBeam();
+    gs.shake = Math.min(5, gs.shake + 2.8);
+    for (let k = 0; k < 10; k++) {
+      const pa = Math.random() * Math.PI * 2;
+      const ps = 18 + Math.random() * 38;
+      spawnParticle(tx, ty - 6, Math.cos(pa) * ps, Math.sin(pa) * ps - 16, k % 2 ? PAL.cyanGl : PAL.magenta, 0.44, 2);
+    }
+
+    const flingPerson = (p, isCop, isDealer) => {
+      if (!p || p.downTimer > 0) return false;
+      const dx = p.x - tx;
+      const dy = p.y - ty;
+      const d = Math.hypot(dx, dy);
+      if (d > radius) return false;
+      const ang = d > 3 ? Math.atan2(dy, dx) : aimAngle + (Math.random() - 0.5) * 0.6;
+      const fx = Math.cos(ang);
+      const fy = Math.sin(ang);
+      hitPersonWithWeapon(p, w.pedDmg, fx * 95, fy * 95, isCop, isDealer, true, 108);
+      p.airZ = Math.max(p.airZ || 0, 8);
+      return true;
+    };
+
+    for (const p of peds) flingPerson(p, false, false);
+    for (const cop of patrolCops) flingPerson(cop, true, false);
+    if (dealer) flingPerson(dealer, false, true);
+
+    for (const c of cars) {
+      const dx = c.x - tx;
+      const dy = c.y - ty;
+      const d = Math.hypot(dx, dy);
+      if (d > radius + c.radius) continue;
+      const baseAng = d > 3 ? Math.atan2(dy, dx) : aimAngle;
+      const flingAng = baseAng + (Math.random() - 0.5) * 0.9;
+      c.vx += Math.cos(flingAng) * 115;
+      c.vy += Math.sin(flingAng) * 115;
+      c.angle += (Math.random() < 0.5 ? 1 : -1) * 0.65;
+      if ((c.type === "car_scooter" || c.type === "car_mobility") && c.role === "npc" && c.hasRider) {
+        ejectNpcFromScooter(c, Math.cos(flingAng) * 105, Math.sin(flingAng) * 105, 108, true);
+      }
+      if (!c.wrecked) {
+        damageCar(c, w.carDmg);
+        if (c.role === "police") addWanted(1);
+      }
+    }
+
+    alertNearbyPatrols(tx, ty, 1, "GRAVITY BLAST");
   }
 }
 
@@ -1981,7 +2081,7 @@ function initGame(assets) {
       ragdollTimer: 0,
       tumbleAngle: 0,
       weapon: "fist",
-      ownedWeapons: { fist: true, bat: false, pistol: false, smg: false, grenade: false },
+      ownedWeapons: { fist: true, bat: false, pistol: false, smg: false, grenade: false, gravity: false },
       ammo: { pistol: 0, smg: 0, grenade: 0 },
       attackCooldown: 0,
       swingTimer: 0,
@@ -2388,7 +2488,11 @@ function spawnParadeEvent(def) {
     scooter.dir = sl.dir;
     scooter.targetX = sl.targetX;
     scooter.targetY = sl.targetY;
-    scooter.cruiseSpeed = 28;
+    scooter.cruiseSpeed = def.cruiseSpeed || 28;
+    if (def.isRacer) {
+      scooter.isRacer = true;
+      scooter.upgrades = { speed: 1, accel: 1 };
+    }
     scooter.hasRider = true;
     scooter.riderSprite = def.riders[i % def.riders.length];
     scooter.eventId = evId;
@@ -3419,7 +3523,7 @@ function spawnWorldEvent() {
   let def;
   if (isNight && Math.random() < 0.78) {
     const nightPool = (fresh.length > 0 ? fresh : eligible).filter(
-      (d) => d.kind === "gathering" || d.kind === "special_npc"
+      (d) => d.nightOnly || d.kind === "gathering" || d.kind === "special_npc"
     );
     const pickFrom = nightPool.length > 0 ? nightPool : eligible;
     def = pickFrom[Math.floor(Math.random() * pickFrom.length)];
@@ -3511,26 +3615,43 @@ function updateWorldEvents(dt) {
       let sumX = 0;
       let sumY = 0;
       let activeCount = 0;
+      const isBikerGang = ev.defId === "biker_gang";
       for (const c of cars) {
         if (c.eventId !== ev.id) continue;
         if (c === player.car || c.role !== "npc" || c.wrecked || !c.hasRider) {
           c.eventId = null;
           c.paradeRoute = null;
+          c.isRacer = false;
           continue;
         }
         sumX += c.x;
         sumY += c.y;
         activeCount++;
+        // Exhaust sparks/smoke trail for night street racers near the player
+        if (isBikerGang && Math.hypot(c.x - player.x, c.y - player.y) < 210 && Math.hypot(c.vx, c.vy) > 55 && Math.random() < dt * 7) {
+          const fwd = forwardVec(c.angle);
+          spawnParticle(
+            c.x - fwd.x * 6,
+            c.y - fwd.y * 6 - 2,
+            -fwd.x * 18 + (Math.random() - 0.5) * 12,
+            -fwd.y * 18 + (Math.random() - 0.5) * 12,
+            Math.random() < 0.5 ? PAL.orange : PAL.magenta,
+            0.22,
+            1.5
+          );
+        }
       }
       if (activeCount > 0) {
         ev.x = sumX / activeCount;
         ev.y = sumY / activeCount;
       }
-      if (activeCount === 0 || ev.timer <= 0) {
+      const racerDawn = isBikerGang && (gs.nightFactor || 0) < 0.25;
+      if (activeCount === 0 || ev.timer <= 0 || racerDawn) {
         for (const c of cars) {
           if (c.eventId !== ev.id) continue;
           c.eventId = null;
           c.paradeRoute = null;
+          c.isRacer = false;
           pickNextTrafficTarget(c, world);
         }
         gs.worldEvents.splice(i, 1);
@@ -3725,7 +3846,7 @@ function update(dt) {
     }
   }
 
-  // Handle Digit Keys (1-5): Buy in Black Market / Garage if open, else switch weapon
+  // Handle Digit Keys (1-6): Buy in Black Market / Garage if open, else switch weapon
   if (justPressedDigit) {
     const dig = justPressedDigit;
     justPressedDigit = null;
@@ -3741,7 +3862,10 @@ function update(dt) {
           showToast(`EQUIPPED ${WEAPONS[wId].name}`, PAL.cyan, 1.2);
         } else {
           sound.playEmptyClick();
-          showToast(`${WEAPONS[wId].name} LOCKED! FIND BLACK MKT`, PAL.magenta, 1.6);
+          const lockMsg = wId === "gravity"
+            ? `${WEAPONS[wId].name} LOCKED! DEFEAT ALIEN`
+            : `${WEAPONS[wId].name} LOCKED! FIND BLACK MKT`;
+          showToast(lockMsg, PAL.magenta, 1.6);
         }
       }
     }
@@ -3971,7 +4095,7 @@ function update(dt) {
       const worldMx = gs.camX + mouseCanvasX;
       const worldMy = gs.camY + mouseCanvasY;
       const aimAng = Math.atan2(worldMy - (player.y - 4), worldMx - player.x);
-      performWeaponAttack(aimAng);
+      performWeaponAttack(aimAng, worldMx, worldMy);
     } else if (keyTrigger) {
       const aimAng = touchInput.aimActive ? touchInput.aimAngle : getPlayerFacingAngle(player.dir);
       performWeaponAttack(aimAng);
@@ -4309,10 +4433,12 @@ function update(dt) {
         if (gs.wantedLevel > 0 && gs.wantedZone) {
           if (c.patrolState === "patrol" && Math.hypot(c.x - player.x, c.y - player.y) <= PATROL_CRIME_SIGHT) {
             c.patrolState = "chase";
+            c.chaseRacerTarget = null;
             c.alertTimer = 1.4;
             sound.playWhistle();
           }
           if (c.patrolState === "chase") {
+            c.chaseRacerTarget = null;
             const tx = (gs.spottedByCop || gs.inRedZone) ? player.x : gs.wantedZone.x;
             const ty = (gs.spottedByCop || gs.inRedZone) ? player.y : gs.wantedZone.y;
             updatePoliceCar(c, dt, world, tx, ty, gs.wantedLevel, handleCrashEffects, handleDriftEffects);
@@ -4325,7 +4451,59 @@ function update(dt) {
             c.nodeId = world.getClosestRoadNode(c.x, c.y).id;
             pickNextTrafficTarget(c, world);
           }
-          updateNpcCar(c, dt, world, cars, player, peds, handleCrashEffects, gs.time, handleNpcHorn);
+          // Patrol police spot & chase night street racers (Biker Gang)!
+          let rTarget = c.chaseRacerTarget;
+          if (
+            rTarget &&
+            (rTarget === player.car ||
+              rTarget.role !== "npc" ||
+              rTarget.wrecked ||
+              !rTarget.hasRider ||
+              !rTarget.isRacer ||
+              (c.chaseRacerTimer || 0) <= 0 ||
+              Math.hypot(rTarget.x - c.x, rTarget.y - c.y) > 260)
+          ) {
+            rTarget = null;
+            c.chaseRacerTarget = null;
+          }
+          if (!rTarget && !c.wrecked) {
+            const sight = c.chaseRacerTimer > 0 ? 160 : PATROL_CRIME_SIGHT;
+            let bestR = null;
+            let bestD = sight;
+            for (const other of cars) {
+              if (!other.isRacer || other.role !== "npc" || other.wrecked || !other.hasRider || other === player.car) continue;
+              const d = Math.hypot(other.x - c.x, other.y - c.y);
+              if (d < bestD) {
+                bestD = d;
+                bestR = other;
+              }
+            }
+            if (bestR) {
+              rTarget = bestR;
+              c.chaseRacerTarget = bestR;
+              c.chaseRacerTimer = 20.0;
+              c.alertTimer = 1.4;
+              if (Math.hypot(c.x - player.x, c.y - player.y) < 240) {
+                sound.playWhistle();
+                sound.playDistantSiren();
+              }
+              const ev = gs.worldEvents.find((e) => e.id === bestR.eventId);
+              if (ev && !ev.policeNotified && Math.hypot(c.x - player.x, c.y - player.y) < 280) {
+                ev.policeNotified = true;
+                showToast("POLICE CHASING BIKER GANG!", PAL.magenta, 2.6);
+              }
+            } else if (c.chaseRacerTimer > 0) {
+              c.chaseRacerTimer = 0;
+              c.nodeId = world.getClosestRoadNode(c.x, c.y).id;
+              pickNextTrafficTarget(c, world);
+            }
+          }
+          if (rTarget) {
+            c.chaseRacerTimer = Math.max(0, (c.chaseRacerTimer || 0) - dt);
+            updatePoliceCar(c, dt, world, rTarget.x, rTarget.y, 2, handleCrashEffects, handleDriftEffects);
+          } else {
+            updateNpcCar(c, dt, world, cars, player, peds, handleCrashEffects, gs.time, handleNpcHorn);
+          }
         }
       } else if (gs.wantedLevel > 0 && gs.wantedZone) {
         // HQ-dispatched police: chase player directly if inside red zone or spotted; otherwise search around the red zone center
@@ -4421,9 +4599,7 @@ function update(dt) {
       if (car === player.car) {
         ped.provokedTimer = 18.0;
         if (ped.hp <= 0) {
-          gs.cash += 800;
-          sound.playCash();
-          showToast("ALIEN DEFEATED! +$800 BOUNTY!", PAL.cyanGl, 2.6);
+          grantAlienDefeatReward();
         } else {
           ped.wantBlink = true;
         }
@@ -4588,6 +4764,52 @@ function update(dt) {
   }
 
   // Update Foot Patrol Police Officers
+  // Foot patrol cops who spot speeding street racers radio nearby patrol vehicles to intercept!
+  if (gs.wantedLevel === 0) {
+    for (const cop of gs.patrolCops) {
+      if (cop.racerAlertCd > 0) cop.racerAlertCd = Math.max(0, cop.racerAlertCd - dt);
+      if (cop.state === "down" || cop.downTimer > 0 || cop.racerAlertCd > 0) continue;
+      let spotted = null;
+      for (const rc of cars) {
+        if (!rc.isRacer || rc.role !== "npc" || rc.wrecked || !rc.hasRider || rc === player.car) continue;
+        if (Math.hypot(rc.x - cop.x, rc.y - cop.y) <= PATROL_CRIME_SIGHT) {
+          spotted = rc;
+          break;
+        }
+      }
+      if (!spotted) continue;
+      cop.racerAlertCd = 8.0;
+      cop.alertTimer = 1.4;
+      if (Math.hypot(cop.x - player.x, cop.y - player.y) < 220) {
+        sound.playWhistle();
+      }
+      // Dispatch nearest available patrol vehicle within 260px
+      let bestPatrol = null;
+      let bestPd = 260;
+      for (const pc of cars) {
+        if (pc.role !== "police" || !pc.isPatrol || pc.wrecked || pc.chaseRacerTarget) continue;
+        const d = Math.hypot(pc.x - spotted.x, pc.y - spotted.y);
+        if (d < bestPd) {
+          bestPd = d;
+          bestPatrol = pc;
+        }
+      }
+      if (bestPatrol) {
+        bestPatrol.chaseRacerTarget = spotted;
+        bestPatrol.chaseRacerTimer = 20.0;
+        bestPatrol.alertTimer = 1.4;
+        if (Math.hypot(bestPatrol.x - player.x, bestPatrol.y - player.y) < 240) {
+          sound.playDistantSiren();
+        }
+        const ev = gs.worldEvents.find((e) => e.id === spotted.eventId);
+        if (ev && !ev.policeNotified && Math.hypot(cop.x - player.x, cop.y - player.y) < 280) {
+          ev.policeNotified = true;
+          showToast("POLICE CHASING BIKER GANG!", PAL.magenta, 2.6);
+        }
+      }
+    }
+  }
+
   updatePatrolCops(gs.patrolCops, dt, world, cars, player, gs.wantedLevel, gs.wantedZone, (cop, car) => {
     for (let k = 0; k < 6; k++) {
       const a = Math.random() * Math.PI * 2;

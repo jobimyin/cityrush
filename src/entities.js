@@ -2,14 +2,15 @@
 import { CAR_SPECS, forwardVec, stepCarPhysics } from "./physics.js?v=20261256";
 import { PAL } from "./palette.js";
 
-export const WEAPON_ORDER = ["fist", "bat", "pistol", "smg", "grenade"];
+export const WEAPON_ORDER = ["fist", "bat", "pistol", "smg", "grenade", "gravity"];
 
 export const WEAPONS = {
-  fist:    { id: "fist",    name: "FIST",    slot: 1, cooldown: 0.30, range: 18,  pedDmg: 16, carDmg: 4,  kind: "melee",  usesAmmo: false, auto: false },
-  bat:     { id: "bat",     name: "BAT",     slot: 2, cooldown: 0.46, range: 25,  pedDmg: 38, carDmg: 14, kind: "melee",  usesAmmo: false, auto: false },
-  pistol:  { id: "pistol",  name: "PISTOL",  slot: 3, cooldown: 0.28, range: 175, pedDmg: 34, carDmg: 16, kind: "gun",    speed: 340, spread: 0.04, usesAmmo: true, auto: false },
-  smg:     { id: "smg",     name: "SMG",     slot: 4, cooldown: 0.095,range: 155, pedDmg: 18, carDmg: 10, kind: "gun",    speed: 320, spread: 0.14, usesAmmo: true, auto: true },
-  grenade: { id: "grenade", name: "GRENADE", slot: 5, cooldown: 0.70, range: 110, pedDmg: 75, carDmg: 95, kind: "thrown", usesAmmo: true, auto: false },
+  fist:    { id: "fist",    name: "FIST",      slot: 1, cooldown: 0.30, range: 18,  pedDmg: 16, carDmg: 4,  kind: "melee",   usesAmmo: false, auto: false },
+  bat:     { id: "bat",     name: "BAT",       slot: 2, cooldown: 0.46, range: 25,  pedDmg: 38, carDmg: 14, kind: "melee",   usesAmmo: false, auto: false },
+  pistol:  { id: "pistol",  name: "PISTOL",    slot: 3, cooldown: 0.28, range: 175, pedDmg: 34, carDmg: 16, kind: "gun",     speed: 340, spread: 0.04, usesAmmo: true, auto: false },
+  smg:     { id: "smg",     name: "SMG",       slot: 4, cooldown: 0.095,range: 155, pedDmg: 18, carDmg: 10, kind: "gun",     speed: 320, spread: 0.14, usesAmmo: true, auto: true },
+  grenade: { id: "grenade", name: "GRENADE",   slot: 5, cooldown: 0.70, range: 110, pedDmg: 75, carDmg: 95, kind: "thrown",  usesAmmo: true, auto: false },
+  gravity: { id: "gravity", name: "GRAV WAVE", slot: 6, cooldown: 1.0,  range: 260, radius: 28, pedDmg: 30, carDmg: 22, kind: "gravity", usesAmmo: false, auto: false },
 };
 
 export const BLACK_MARKET_ITEMS = [
@@ -291,6 +292,7 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
         car.paradeFinished = true;
         car.paradeRoute = null;
         car.eventId = null;
+        car.isRacer = false;
         pickNextTrafficTarget(car, world);
       }
     } else {
@@ -317,22 +319,22 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     return;
   }
 
-  // Controlled target cruise speed: slower before intersections & during turns
+  // Controlled target cruise speed: slower before intersections & during turns (racers tear around corners!)
   const fwd = forwardVec(car.angle);
   const right = { x: -fwd.y, y: fwd.x };
   const curSpd = Math.hypot(car.vx, car.vy);
   let targetSpd = car.cruiseSpeed || 52;
   if (Math.abs(diff) > 0.28 || dist < 30) {
-    targetSpd = Math.min(targetSpd, 30);
+    targetSpd = Math.min(targetSpd, car.isRacer ? 64 : 30);
   }
 
   let hardStop = false;
   let waitingForSignal = false;
   let blockerSide = 0;
 
-  // Traffic Light Rule: obey red & yellow lights at signaled intersections!
+  // Traffic Light Rule: obey red & yellow lights at signaled intersections (street racers blow right through!)
   const targetNode = world.roadNodes[car.nodeId];
-  if (targetNode && targetNode.hasSignal) {
+  if (!car.isRacer && targetNode && targetNode.hasSignal) {
     const dv = DIR_VEC[car.dir];
     const halfExt = (car.dir === 0 || car.dir === 2) ? targetNode.halfW : targetNode.halfH;
     const stopOffset = halfExt + 18;
@@ -368,7 +370,7 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
       const lateral = Math.abs(latSigned);
       const isScooterLike = car.type === "car_scooter" || car.type === "car_police_scooter" || car.type === "car_mobility";
       const otherScooterLike = other.type === "car_scooter" || other.type === "car_police_scooter" || other.type === "car_mobility";
-      const stopDist = (isScooterLike && otherScooterLike) ? 18 : 24;
+      const stopDist = (car.isRacer && other.isRacer) ? 13 : (isScooterLike && otherScooterLike) ? 18 : 24;
       if (ahead > 6 && ahead < 44 && lateral < 10.5) {
         if (ahead < stopDist) {
           hardStop = true;
@@ -383,8 +385,8 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     }
   }
 
-  // Yield to player on foot crossing in front
-  if (!hardStop && !player.car) {
+  // Yield to player on foot crossing in front (street racers don't yield!)
+  if (!hardStop && !car.isRacer && !player.car) {
     const px = player.x - car.x;
     const py = player.y - car.y;
     const ahead = px * fwd.x + py * fwd.y;
@@ -395,8 +397,8 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     }
   }
 
-  // Yield to pedestrians crossing in front
-  if (!hardStop) {
+  // Yield to pedestrians crossing in front (street racers don't yield!)
+  if (!hardStop && !car.isRacer) {
     for (const p of peds) {
       if (p.downTimer > 0) continue;
       const px = p.x - car.x;
@@ -440,6 +442,7 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
         if (car.paradeRoute && car.stuckCount >= 3) {
           car.paradeRoute = null;
           car.eventId = null;
+          car.isRacer = false;
         }
         rerouteNpcCar(car, world);
       }
@@ -466,7 +469,9 @@ export function updateNpcCar(car, dt, world, allCars, player, peds = [], onWallC
     throttle = curSpd > 8 ? -0.75 : 0;
     handbrake = curSpd <= 12;
   } else if (curSpd < targetSpd - 3) {
-    throttle = Math.min(0.45, (targetSpd - curSpd) / 45);
+    throttle = car.isRacer
+      ? Math.min(1.0, (targetSpd - curSpd) / 22)
+      : Math.min(0.45, (targetSpd - curSpd) / 45);
   } else if (curSpd > targetSpd + 4) {
     throttle = -0.35;
   }
@@ -1456,6 +1461,22 @@ export function drawHeldWeapon(ctx, x, y, dir, weaponId, swingTimer = 0) {
     ctx.fillRect(wx - 1, wy - 1, 3, 3);
     ctx.fillStyle = PAL.gold;
     ctx.fillRect(wx, wy - 2, 1, 1);
+  } else if (weaponId === "gravity") {
+    // Alien anti-gravity wave emitter with glowing cyan/magenta core
+    ctx.fillStyle = PAL.ink;
+    if (dir === 2 || dir === 3) {
+      ctx.fillRect(wx - (dir === 2 ? 4 : 0), wy - 1, 5, 3);
+      ctx.fillStyle = PAL.cyanGl;
+      ctx.fillRect(wx + (dir === 2 ? -4 : 3), wy - 1, 2, 3);
+      ctx.fillStyle = PAL.magenta;
+      ctx.fillRect(wx + (dir === 2 ? -3 : 3), wy, 1, 1);
+    } else {
+      ctx.fillRect(wx - 1, wy - (dir === 1 ? 4 : 0), 3, 5);
+      ctx.fillStyle = PAL.cyanGl;
+      ctx.fillRect(wx - 1, wy + (dir === 1 ? -4 : 3), 3, 2);
+      ctx.fillStyle = PAL.magenta;
+      ctx.fillRect(wx, wy + (dir === 1 ? -3 : 3), 1, 1);
+    }
   }
   ctx.restore();
 }
@@ -1583,7 +1604,7 @@ export function drawCarLights(ctx, car, camX, camY, time, nightFactor = 0.5) {
 
   // Police strobe lightbar glow (red / cyan alternating — brighter at night)
   if (car.type === "car_police" || car.type === "car_police_scooter") {
-    const chasing = !car.isPatrol || car.patrolState === "chase" || car.role === "player";
+    const chasing = !car.isPatrol || car.patrolState === "chase" || !!car.chaseRacerTarget || car.role === "player";
     const rate = chasing ? 9 : 2.6;
     const phase = Math.floor(time * rate + car.sirenPhase) % 2;
     const isMoto = car.type === "car_police_scooter";

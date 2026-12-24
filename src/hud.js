@@ -1,7 +1,7 @@
 // HUD: Cash, District, Wanted Stars + Red Zone, Player-Centered Radar, Full Taichung Map (TAB), Car/Player HP, Overlays
 import { drawPixelText, measurePixelText } from "./font.js?v=20261228";
 import { PAL } from "./palette.js";
-import { WEAPONS, BLACK_MARKET_ITEMS } from "./entities.js?v=20261223";
+import { WEAPONS, BLACK_MARKET_ITEMS } from "./entities.js?v=20261263";
 import {
   MAP_W,
   MAP_H,
@@ -334,14 +334,29 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
 
   // Equipped Weapon & Ammo Box (next to HP bar)
   const wSpec = WEAPONS[player.weapon] || WEAPONS.fist;
-  const ammoText = wSpec.usesAmmo ? ` ${player.ammo[wSpec.id] || 0}` : "";
+  const isGrav = wSpec.id === "gravity";
+  const gravOnCd = isGrav && (player.attackCooldown || 0) > 0.05;
+  const ammoText = wSpec.usesAmmo
+    ? ` ${player.ammo[wSpec.id] || 0}`
+    : gravOnCd
+    ? ` ${player.attackCooldown.toFixed(1)}S`
+    : "";
   const wLabel = `${wSpec.slot}:${wSpec.name}${ammoText}`;
   const wBoxW = Math.max(54, measurePixelText(wLabel, 1) + 8);
   ctx.fillStyle = "rgba(13, 11, 26, 0.84)";
   ctx.fillRect(85, viewH - 23, wBoxW, 9);
-  ctx.strokeStyle = wSpec.usesAmmo && (player.ammo[wSpec.id] || 0) <= 0 ? PAL.magenta : PAL.concDk;
+  ctx.strokeStyle =
+    (wSpec.usesAmmo && (player.ammo[wSpec.id] || 0) <= 0) || gravOnCd
+      ? PAL.magenta
+      : isGrav
+      ? PAL.cyanGl
+      : PAL.concDk;
   ctx.strokeRect(85.5, viewH - 22.5, wBoxW - 1, 8);
-  drawPixelText(ctx, wLabel, 89, viewH - 21, wSpec.id === "fist" ? PAL.cream : PAL.gold, 1);
+  const wTextCol =
+    wSpec.id === "fist" ? PAL.cream
+    : isGrav ? (gravOnCd ? PAL.concMd : PAL.cyanGl)
+    : PAL.gold;
+  drawPixelText(ctx, wLabel, 89, viewH - 21, wTextCol, 1);
 
   let prompt = "";
   let promptCol = PAL.cream;
@@ -362,7 +377,7 @@ export function drawHud(ctx, state, assets, viewW, viewH) {
     prompt = "[E] DRIVE  [J/CLICK] ATK";
     promptCol = PAL.gold;
   } else {
-    prompt = "[J/CLICK] ATK  [1-5/Q] WPN";
+    prompt = "[J/CLICK] ATK  [1-6/Q] WPN";
   }
   const pw = measurePixelText(prompt, 1) + 8;
   ctx.fillStyle = "rgba(13, 11, 26, 0.80)";
