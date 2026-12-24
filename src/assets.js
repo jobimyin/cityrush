@@ -1607,7 +1607,8 @@ const SPRITE_NAMES = ["player", "ped_a", "ped_b", "dropoff_marker"];
 const UI_NAMES = ["star", "arrow", "cash"];
 
 export async function loadAllAssets() {
-  const manifestRes = await fetch("assets/stacks/manifest.json");
+  const ASSET_VER = "20261270";
+  const manifestRes = await fetch(`assets/stacks/manifest.json?v=${ASSET_VER}`);
   if (!manifestRes.ok) throw new Error("Failed to load assets/stacks/manifest.json");
   const manifest = await manifestRes.json();
 
@@ -1615,7 +1616,7 @@ export async function loadAllAssets() {
   const stackEntries = Object.entries(manifest);
   await Promise.all(
     stackEntries.map(async ([name, info]) => {
-      const img = await loadImage(info.file);
+      const img = await loadImage(`${info.file}?v=${ASSET_VER}`);
       const isStatic = !name.startsWith("car_") && name !== "prop_superyacht";
       stacks[name] = new StackCache(img, info.slices, isStatic);
     })
@@ -1630,23 +1631,39 @@ export async function loadAllAssets() {
   const mobStack = createMobilityScooterStack();
   stacks.car_mobility = new StackCache(mobStack.canvas, mobStack.slices, false);
 
-  // Procedural static sprite stacks for Taichung landmarks
-  const jaguarStack = createGoldenJaguarStack();
-  stacks.bldg_golden_jaguar = new StackCache(jaguarStack.canvas, jaguarStack.slices, true);
-  const luceStack = createLuceChapelStack();
-  stacks.bldg_luce_chapel = new StackCache(luceStack.canvas, luceStack.slices, true);
-  const sciStack = createScienceMuseumStack();
-  stacks.bldg_science_museum = new StackCache(sciStack.canvas, sciStack.slices, true);
-  const miyaStack = createMiyaharaStack();
-  stacks.bldg_miyahara = new StackCache(miyaStack.canvas, miyaStack.slices, true);
-  const meridienStack = createLeMeridienStack();
-  stacks.bldg_le_meridien = new StackCache(meridienStack.canvas, meridienStack.slices, true);
-  const comicStack = createComicMuseumStack();
-  stacks.bldg_comic_museum = new StackCache(comicStack.canvas, comicStack.slices, true);
-  const artStack = createArtMuseumStack();
-  stacks.bldg_art_museum = new StackCache(artStack.canvas, artStack.slices, true);
-  const aseanStack = createAseanSquareStack();
-  stacks.bldg_asean_square = new StackCache(aseanStack.canvas, aseanStack.slices, true);
+  // Procedural static sprite stacks for Taichung landmarks (fallback if not loaded from manifest PNG)
+  if (!stacks.bldg_golden_jaguar) {
+    const jaguarStack = createGoldenJaguarStack();
+    stacks.bldg_golden_jaguar = new StackCache(jaguarStack.canvas, jaguarStack.slices, true);
+  }
+  if (!stacks.bldg_luce_chapel) {
+    const luceStack = createLuceChapelStack();
+    stacks.bldg_luce_chapel = new StackCache(luceStack.canvas, luceStack.slices, true);
+  }
+  if (!stacks.bldg_science_museum) {
+    const sciStack = createScienceMuseumStack();
+    stacks.bldg_science_museum = new StackCache(sciStack.canvas, sciStack.slices, true);
+  }
+  if (!stacks.bldg_miyahara) {
+    const miyaStack = createMiyaharaStack();
+    stacks.bldg_miyahara = new StackCache(miyaStack.canvas, miyaStack.slices, true);
+  }
+  if (!stacks.bldg_le_meridien) {
+    const meridienStack = createLeMeridienStack();
+    stacks.bldg_le_meridien = new StackCache(meridienStack.canvas, meridienStack.slices, true);
+  }
+  if (!stacks.bldg_comic_museum) {
+    const comicStack = createComicMuseumStack();
+    stacks.bldg_comic_museum = new StackCache(comicStack.canvas, comicStack.slices, true);
+  }
+  if (!stacks.bldg_art_museum) {
+    const artStack = createArtMuseumStack();
+    stacks.bldg_art_museum = new StackCache(artStack.canvas, artStack.slices, true);
+  }
+  if (!stacks.bldg_asean_square) {
+    const aseanStack = createAseanSquareStack();
+    stacks.bldg_asean_square = new StackCache(aseanStack.canvas, aseanStack.slices, true);
+  }
 
   const tiles = {};
   await Promise.all(

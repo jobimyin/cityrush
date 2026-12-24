@@ -110,29 +110,110 @@
   "bldg_opera_house": {
     "name": "bldg_opera_house",
     "file": "assets/stacks/bldg_opera_house.png",
-    "slices": 22,
-    "sliceW": 42,
-    "sliceH": 35,
-    "stripW": 924,
-    "stripH": 35
+    "slices": 28,
+    "sliceW": 62,
+    "sliceH": 42,
+    "stripW": 1736,
+    "stripH": 42
   },
   "bldg_taichung_station": {
     "name": "bldg_taichung_station",
     "file": "assets/stacks/bldg_taichung_station.png",
-    "slices": 20,
-    "sliceW": 42,
-    "sliceH": 25,
-    "stripW": 840,
-    "stripH": 25
+    "slices": 40,
+    "sliceW": 64,
+    "sliceH": 34,
+    "stripW": 2560,
+    "stripH": 34
   },
   "bldg_pavilion": {
     "name": "bldg_pavilion",
     "file": "assets/stacks/bldg_pavilion.png",
-    "slices": 18,
-    "sliceW": 25,
-    "sliceH": 25,
-    "stripW": 450,
-    "stripH": 25
+    "slices": 31,
+    "sliceW": 48,
+    "sliceH": 32,
+    "stripW": 1488,
+    "stripH": 32
+  },
+  "bldg_comic_museum": {
+    "name": "bldg_comic_museum",
+    "file": "assets/stacks/bldg_comic_museum.png",
+    "slices": 28,
+    "sliceW": 56,
+    "sliceH": 36,
+    "stripW": 1568,
+    "stripH": 36
+  },
+  "bldg_asean_square": {
+    "name": "bldg_asean_square",
+    "file": "assets/stacks/bldg_asean_square.png",
+    "slices": 34,
+    "sliceW": 54,
+    "sliceH": 38,
+    "stripW": 1836,
+    "stripH": 38
+  },
+  "bldg_art_museum": {
+    "name": "bldg_art_museum",
+    "file": "assets/stacks/bldg_art_museum.png",
+    "slices": 26,
+    "sliceW": 60,
+    "sliceH": 38,
+    "stripW": 1560,
+    "stripH": 38
+  },
+  "bldg_golden_jaguar": {
+    "name": "bldg_golden_jaguar",
+    "file": "assets/stacks/bldg_golden_jaguar.png",
+    "slices": 40,
+    "sliceW": 52,
+    "sliceH": 36,
+    "stripW": 2080,
+    "stripH": 36
+  },
+  "bldg_science_museum": {
+    "name": "bldg_science_museum",
+    "file": "assets/stacks/bldg_science_museum.png",
+    "slices": 30,
+    "sliceW": 60,
+    "sliceH": 38,
+    "stripW": 1800,
+    "stripH": 38
+  },
+  "bldg_luce_chapel": {
+    "name": "bldg_luce_chapel",
+    "file": "assets/stacks/bldg_luce_chapel.png",
+    "slices": 37,
+    "sliceW": 48,
+    "sliceH": 36,
+    "stripW": 1776,
+    "stripH": 36
+  },
+  "bldg_miyahara": {
+    "name": "bldg_miyahara",
+    "file": "assets/stacks/bldg_miyahara.png",
+    "slices": 32,
+    "sliceW": 56,
+    "sliceH": 36,
+    "stripW": 1792,
+    "stripH": 36
+  },
+  "bldg_le_meridien": {
+    "name": "bldg_le_meridien",
+    "file": "assets/stacks/bldg_le_meridien.png",
+    "slices": 48,
+    "sliceW": 44,
+    "sliceH": 34,
+    "stripW": 2112,
+    "stripH": 34
+  },
+  "bldg_lalaport": {
+    "name": "bldg_lalaport",
+    "file": "assets/stacks/bldg_lalaport.png",
+    "slices": 26,
+    "sliceW": 66,
+    "sliceH": 38,
+    "stripW": 1716,
+    "stripH": 38
   },
   "prop_nightmarket_arch": {
     "name": "prop_nightmarket_arch",

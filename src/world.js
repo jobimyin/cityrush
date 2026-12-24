@@ -292,12 +292,12 @@ export class World {
           this.fillBlockGround(bx0 + 1, by1 - 2, bx1 - 1, by1 - 1, T_GRASS);
           const ox = cxTile * TILE;
           const oy = cyTile * TILE;
-          this.addBuilding("bldg_opera_house", ox, oy, 42, 34);
+          this.addBuilding("bldg_opera_house", ox, oy, 60, 40);
           this.addProp("prop_palm", (bx0 + 1.5) * TILE, (by0 + 1.5) * TILE);
           this.addProp("prop_palm", (bx1 - 0.5) * TILE, (by0 + 1.5) * TILE);
           this.addProp("prop_lamp", (bx0 + 0.5) * TILE, (by1 + 0.5) * TILE);
           this.addProp("prop_lamp", (bx1 + 0.5) * TILE, (by1 + 0.5) * TILE);
-          this.landmarks.push({ name: "OPERA HOUSE", x: ox, y: oy, offsetY: -36 });
+          this.landmarks.push({ name: "OPERA HOUSE", x: ox, y: oy, offsetY: -40 });
           continue;
         }
 
@@ -305,13 +305,13 @@ export class World {
         if (bcol === 8 && brow === 4) {
           this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
           const sx = cxTile * TILE;
-          const sy = (cyTile - 0.3) * TILE;
-          this.addBuilding("bldg_taichung_station", sx, sy, 42, 26);
+          const sy = (cyTile - 0.2) * TILE;
+          this.addBuilding("bldg_taichung_station", sx, sy, 62, 32);
           this.addProp("prop_lamp", (bx0 + 0.5) * TILE, (by0 + 0.5) * TILE);
           this.addProp("prop_lamp", (bx1 + 0.5) * TILE, (by0 + 0.5) * TILE);
           this.addProp("prop_palm", (bx0 + 1.5) * TILE, (by1 - 0.5) * TILE);
           this.addProp("prop_palm", (bx1 - 0.5) * TILE, (by1 - 0.5) * TILE);
-          this.landmarks.push({ name: "TAICHUNG STN", x: sx, y: sy, offsetY: -30 });
+          this.landmarks.push({ name: "TAICHUNG STN", x: sx, y: sy, offsetY: -46 });
           continue;
         }
 
@@ -344,7 +344,7 @@ export class World {
           this.addProp("prop_palm", (bx1 + 0.2) * TILE, (by0 + 0.8) * TILE);
           this.addProp("prop_palm", (bx0 + 0.8) * TILE, (by1 + 0.2) * TILE);
           this.addProp("prop_lamp", (bx1 + 0.2) * TILE, (by1 + 0.2) * TILE);
-          this.landmarks.push({ name: "LAKE PAVILION", x: px, y: py, offsetY: -28 });
+          this.landmarks.push({ name: "LAKE PAVILION", x: px, y: py, offsetY: -36 });
           continue;
         }
 
@@ -491,7 +491,7 @@ export class World {
           this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
           const gx = cxTile * TILE;
           const gy = (cyTile - 0.2) * TILE;
-          this.addBuilding("bldg_golden_jaguar", gx, gy, 38, 26);
+          this.addBuilding("bldg_golden_jaguar", gx, gy, 50, 34);
           // Grand nightlife plaza: glowing neon signs, palm trees & warm street lamps
           this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by1 + 0.2) * TILE);
           this.addProp("prop_neonsign", (bx1 - 0.2) * TILE, (by1 + 0.2) * TILE);
@@ -511,7 +511,7 @@ export class World {
               { x: gx, y: gy - 16 },
             ],
           };
-          this.landmarks.push({ name: "GOLDEN JAGUAR", x: gx, y: gy, offsetY: -36 });
+          this.landmarks.push({ name: "GOLDEN JAGUAR", x: gx, y: gy, offsetY: -46 });
           continue;
         }
 
@@ -523,12 +523,12 @@ export class World {
           }
           const lx = cxTile * TILE;
           const ly = cyTile * TILE;
-          this.addBuilding("bldg_luce_chapel", lx, ly, 34, 24);
+          this.addBuilding("bldg_luce_chapel", lx, ly, 46, 34);
           this.addProp("prop_palm", (bx0 + 1.5) * TILE, (by0 + 1.5) * TILE);
           this.addProp("prop_palm", (bx1 - 0.5) * TILE, (by0 + 1.5) * TILE);
           this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
-          this.landmarks.push({ name: "LUCE CHAPEL", x: lx, y: ly, offsetY: -34 });
+          this.landmarks.push({ name: "LUCE CHAPEL", x: lx, y: ly, offsetY: -44 });
           continue;
         }
 
@@ -538,12 +538,12 @@ export class World {
           this.fillBlockGround(bx0 + 1, by1 - 1, bx1 - 1, by1, T_SIDEWALK);
           const sx = cxTile * TILE;
           const sy = cyTile * TILE;
-          this.addBuilding("bldg_science_museum", sx, sy, 38, 26);
+          this.addBuilding("bldg_science_museum", sx, sy, 58, 36);
           this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.2) * TILE);
           this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.2) * TILE);
           this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
-          this.landmarks.push({ name: "SCIENCE MUSEUM", x: sx, y: sy, offsetY: -34 });
+          this.landmarks.push({ name: "SCIENCE MUSEUM", x: sx, y: sy, offsetY: -40 });
           continue;
         }
 
@@ -572,12 +572,12 @@ export class World {
           this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
           const mx = cxTile * TILE;
           const my = cyTile * TILE;
-          this.addBuilding("bldg_miyahara", mx, my, 36, 24);
+          this.addBuilding("bldg_miyahara", mx, my, 54, 34);
           this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
           this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by1 + 0.4) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
-          this.landmarks.push({ name: "MIYAHARA", x: mx, y: my, offsetY: -30 });
+          this.landmarks.push({ name: "MIYAHARA", x: mx, y: my, offsetY: -40 });
           continue;
         }
 
@@ -586,12 +586,12 @@ export class World {
           this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
           const hx = cxTile * TILE;
           const hy = cyTile * TILE;
-          this.addBuilding("bldg_le_meridien", hx, hy, 34, 24);
+          this.addBuilding("bldg_le_meridien", hx, hy, 42, 32);
           this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by1 - 0.6) * TILE);
           this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by1 - 0.6) * TILE);
           this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
-          this.landmarks.push({ name: "LE MERIDIEN", x: hx, y: hy, offsetY: -38 });
+          this.landmarks.push({ name: "LE MERIDIEN", x: hx, y: hy, offsetY: -54 });
           continue;
         }
 
@@ -604,12 +604,12 @@ export class World {
           }
           const cmx = cxTile * TILE;
           const cmy = cyTile * TILE;
-          this.addBuilding("bldg_comic_museum", cmx, cmy, 36, 24);
+          this.addBuilding("bldg_comic_museum", cmx, cmy, 54, 34);
           this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.4) * TILE);
           this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.4) * TILE);
           this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by1 + 0.4) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
-          this.landmarks.push({ name: "COMIC MUSEUM", x: cmx, y: cmy, offsetY: -30 });
+          this.landmarks.push({ name: "COMIC MUSEUM", x: cmx, y: cmy, offsetY: -36 });
           continue;
         }
 
@@ -619,12 +619,12 @@ export class World {
           this.fillBlockGround(bx0 + 1, by1 - 1, bx1 - 1, by1, T_SIDEWALK);
           const amx = cxTile * TILE;
           const amy = cyTile * TILE;
-          this.addBuilding("bldg_art_museum", amx, amy, 38, 26);
+          this.addBuilding("bldg_art_museum", amx, amy, 58, 36);
           this.addProp("prop_palm", (bx0 + 1.2) * TILE, (by0 + 1.2) * TILE);
           this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.2) * TILE);
           this.addProp("prop_lamp", (bx0 + 1.0) * TILE, (by1 + 0.4) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
-          this.landmarks.push({ name: "ART MUSEUM", x: amx, y: amy, offsetY: -32 });
+          this.landmarks.push({ name: "ART MUSEUM", x: amx, y: amy, offsetY: -36 });
           continue;
         }
 
@@ -633,12 +633,26 @@ export class World {
           this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
           const asx = cxTile * TILE;
           const asy = cyTile * TILE;
-          this.addBuilding("bldg_asean_square", asx, asy, 36, 24);
+          this.addBuilding("bldg_asean_square", asx, asy, 52, 36);
           this.addProp("prop_neonsign", (bx0 + 1.0) * TILE, (by1 + 0.3) * TILE);
           this.addProp("prop_neonsign", (bx1 - 0.4) * TILE, (by1 + 0.3) * TILE);
           this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by0 + 0.6) * TILE);
           this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by0 + 0.6) * TILE);
-          this.landmarks.push({ name: "ASEAN SQUARE", x: asx, y: asy, offsetY: -34 });
+          this.landmarks.push({ name: "ASEAN SQUARE", x: asx, y: asy, offsetY: -44 });
+          continue;
+        }
+
+        // R. Mitsui Shopping Park LaLaport Taichung (三井 LaLaport 臺中) in East District southeast of Taichung Station: bcol=9, brow=5
+        if (bcol === 9 && brow === 5) {
+          this.fillBlockGround(bx0, by0, bx1, by1, T_SIDEWALK);
+          const lx = cxTile * TILE;
+          const ly = cyTile * TILE;
+          this.addBuilding("bldg_lalaport", lx, ly, 64, 36);
+          this.addProp("prop_palm", (bx0 + 1.0) * TILE, (by0 + 1.0) * TILE);
+          this.addProp("prop_palm", (bx1 - 0.4) * TILE, (by0 + 1.0) * TILE);
+          this.addProp("prop_lamp", (bx0 + 0.8) * TILE, (by1 + 0.4) * TILE);
+          this.addProp("prop_lamp", (bx1 - 0.2) * TILE, (by1 + 0.4) * TILE);
+          this.landmarks.push({ name: "LALAPORT", x: lx, y: ly, offsetY: -38 });
           continue;
         }
 
