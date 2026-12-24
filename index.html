@@ -220,6 +220,32 @@
       background: radial-gradient(circle at 35% 35%, #fff0c2, rgba(242, 120, 68, 0.85));
       border-color: #ffd478;
     }
+    /* Steering wheel mode while driving */
+    #touch-wheel {
+      display: none;
+      position: absolute;
+      inset: 6px;
+      pointer-events: none;
+      will-change: transform;
+    }
+    #touch-stick.steer-mode::before,
+    #touch-stick.steer-mode::after {
+      display: none;
+    }
+    #touch-stick.steer-mode {
+      border-color: rgba(255, 212, 120, 0.65);
+      background: radial-gradient(circle, rgba(24, 34, 56, 0.28) 0%, rgba(13, 11, 26, 0.62) 100%);
+    }
+    #touch-stick.steer-mode #touch-wheel {
+      display: block;
+    }
+    #touch-stick.steer-mode #touch-knob {
+      width: 34px;
+      height: 34px;
+      margin-left: -17px;
+      margin-top: -17px;
+      opacity: 0.78;
+    }
     #touch-stick::before,
     #touch-stick::after {
       content: "";
@@ -312,6 +338,26 @@
       font-size: 12px;
       border-color: rgba(72, 196, 184, 0.75);
     }
+    #btn-brk {
+      display: none;
+      right: 78px;
+      bottom: 8px;
+      width: 56px;
+      height: 56px;
+      font-size: 12px;
+      border-color: rgba(242, 68, 114, 0.82);
+      background: rgba(130, 34, 62, 0.48);
+    }
+    #touch-actions.car-mode #btn-brk {
+      display: flex;
+    }
+    #touch-actions.car-mode #btn-car {
+      right: 142px;
+      bottom: 14px;
+      width: 46px;
+      height: 46px;
+      font-size: 10px;
+    }
     #btn-wpn {
       right: 6px;
       bottom: 80px;
@@ -350,6 +396,8 @@
       #touch-actions { width: 138px; height: 128px; }
       #btn-atk { width: 60px; height: 60px; font-size: 12px; }
       #btn-car { right: 72px; width: 48px; height: 48px; font-size: 11px; }
+      #btn-brk { right: 72px; width: 50px; height: 50px; font-size: 11px; }
+      #touch-actions.car-mode #btn-car { right: 130px; bottom: 12px; width: 42px; height: 42px; font-size: 9px; }
       #btn-wpn { bottom: 72px; width: 44px; height: 44px; font-size: 10px; }
       #btn-use { right: 62px; bottom: 66px; width: 44px; height: 44px; font-size: 10px; }
     }
@@ -392,6 +440,13 @@
     </div>
     <div id="touch-stick-zone" aria-label="Joystick">
       <div id="touch-stick">
+        <svg id="touch-wheel" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(245,226,196,0.72)" stroke-width="8"/>
+          <path d="M44 8 L56 8" stroke="#ffd478" stroke-width="8" stroke-linecap="round"/>
+          <line x1="14" y1="50" x2="86" y2="50" stroke="rgba(72,196,184,0.68)" stroke-width="7" stroke-linecap="round"/>
+          <line x1="50" y1="50" x2="50" y2="88" stroke="rgba(72,196,184,0.68)" stroke-width="7" stroke-linecap="round"/>
+          <circle cx="50" cy="50" r="11" fill="rgba(13,11,26,0.85)" stroke="#ffd478" stroke-width="3"/>
+        </svg>
         <div id="touch-knob"></div>
       </div>
     </div>
@@ -399,10 +454,11 @@
       <button id="btn-use" class="t-btn" type="button">USE</button>
       <button id="btn-wpn" class="t-btn" type="button">WPN</button>
       <button id="btn-car" class="t-btn" type="button">CAR</button>
+      <button id="btn-brk" class="t-btn" type="button">BRK</button>
       <button id="btn-atk" class="t-btn" type="button">ATK</button>
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261264"></script>
+  <script type="module" src="./src/main.js?v=20261265"></script>
 </body>
 </html>

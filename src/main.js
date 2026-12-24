@@ -224,7 +224,9 @@ const touchInput = {
   left: false,
   right: false,
   sprint: false,
+  steer: 0,
   gas: false,
+  brake: false,
   handbrake: false,
   attack: false,
   aimActive: false,
@@ -3913,10 +3915,10 @@ function update(dt) {
     else if (touchInput.left) { handleMenuNav("left"); touchInput.menuNavCooldown = 0.22; }
     else if (touchInput.right) { handleMenuNav("right"); touchInput.menuNavCooldown = 0.22; }
   }
-  const up = !menuBlock && (keys["w"] || keys["arrowup"] || touchInput.up || (player.car && touchInput.gas));
-  const down = !menuBlock && (keys["s"] || keys["arrowdown"] || touchInput.down);
-  const left = !menuBlock && (keys["a"] || keys["arrowleft"] || touchInput.left);
-  const right = !menuBlock && (keys["d"] || keys["arrowright"] || touchInput.right);
+  const up = !menuBlock && (keys["w"] || keys["arrowup"] || (!player.car && touchInput.up) || (player.car && touchInput.gas));
+  const down = !menuBlock && (keys["s"] || keys["arrowdown"] || (!player.car && touchInput.down) || (player.car && touchInput.brake));
+  const left = !menuBlock && (keys["a"] || keys["arrowleft"] || (!player.car && touchInput.left));
+  const right = !menuBlock && (keys["d"] || keys["arrowright"] || (!player.car && touchInput.right));
   const handbrake = !menuBlock && (keys[" "] || touchInput.handbrake);
 
   // Find nearest drivable car when on foot
@@ -4111,7 +4113,8 @@ function update(dt) {
     const prevCarX = player.car.x;
     const prevCarY = player.car.y;
     const throttle = (up ? 1 : 0) - (down ? 1 : 0);
-    const steer = (right ? 1 : 0) - (left ? 1 : 0);
+    const keySteer = (right ? 1 : 0) - (left ? 1 : 0);
+    const steer = menuBlock ? 0 : (keySteer !== 0 ? keySteer : touchInput.steer);
     stepCarPhysics(
       player.car,
       { throttle, steer, handbrake },
@@ -5748,8 +5751,11 @@ function render() {
 const touchDom = {
   stickZone: document.getElementById("touch-stick-zone"),
   stick: document.getElementById("touch-stick"),
+  wheel: document.getElementById("touch-wheel"),
   knob: document.getElementById("touch-knob"),
+  actions: document.getElementById("touch-actions"),
   atk: document.getElementById("btn-atk"),
+  brk: document.getElementById("btn-brk"),
   car: document.getElementById("btn-car"),
   wpn: document.getElementById("btn-wpn"),
   use: document.getElementById("btn-use"),
@@ -5771,12 +5777,18 @@ function syncTouchUi(gs) {
   const inMenu = !!(gs.settingsMenuOpen || gs.cheatMenuOpen || gs.shopOpen || gs.garageOpen);
   const inOverlay = inMenu || showFullMap;
   const inCar = !!gs.player.car;
+  const carDriveMode = inCar && !inOverlay;
   const hasPrompt = !!(gs.servicePrompt && !inOverlay);
-  const driftMode = inCar && !inOverlay && !hasPrompt;
+  const driftMode = carDriveMode && !hasPrompt;
   const isFull = isFullscreenActive();
   const radioOn = sound.getSettings().radioLabel !== "OFF";
   const stickSprinting = !!(touchInput.sprint && !inCar && !inOverlay);
-  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${driftMode ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}${isFull ? 1 : 0}${radioOn ? 1 : 0}${stickSprinting ? 1 : 0}`;
+  if (!carDriveMode) {
+    touchInput.gas = false;
+    touchInput.brake = false;
+    touchInput.handbrake = false;
+  }
+  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${carDriveMode ? 1 : 0}${hasPrompt ? 1 : 0}${driftMode ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}${isFull ? 1 : 0}${radioOn ? 1 : 0}${stickSprinting ? 1 : 0}`;
   if (sig === lastTouchUiSig) return;
   lastTouchUiSig = sig;
 
@@ -5794,12 +5806,19 @@ function syncTouchUi(gs) {
     touchDom.atk.classList.remove("ok-mode");
   }
 
-  touchDom.car.textContent = inOverlay ? "BACK" : "CAR";
+  touchDom.car.textContent = inOverlay ? "BACK" : (carDriveMode ? "EXIT" : "CAR");
   touchDom.wpn.textContent = inCar ? "HORN" : "WPN";
   touchDom.use.textContent = driftMode ? "DRIFT" : "USE";
   touchDom.use.classList.toggle("highlight", hasPrompt);
   touchDom.use.classList.toggle("drift-mode", driftMode);
-  if (touchDom.stick) touchDom.stick.classList.toggle("sprinting", stickSprinting);
+  if (touchDom.actions) touchDom.actions.classList.toggle("car-mode", carDriveMode);
+  if (touchDom.stick) {
+    touchDom.stick.classList.toggle("steer-mode", carDriveMode);
+    touchDom.stick.classList.toggle("sprinting", stickSprinting);
+  }
+  if (!carDriveMode && touchDom.wheel) {
+    touchDom.wheel.style.transform = "rotate(0deg)";
+  }
   touchDom.map.classList.toggle("active", !!showFullMap);
   if (touchDom.radio) touchDom.radio.classList.toggle("active", radioOn);
   touchDom.set.classList.toggle("active", !!gs.settingsMenuOpen);
@@ -5832,9 +5851,11 @@ function setupTouchControls() {
     touchInput.left = false;
     touchInput.right = false;
     touchInput.sprint = false;
+    touchInput.steer = 0;
     touchInput.aimActive = false;
     touchInput.menuNavCooldown = 0;
     if (touchDom.knob) touchDom.knob.style.transform = "translate3d(0px, 0px, 0px)";
+    if (touchDom.wheel) touchDom.wheel.style.transform = "rotate(0deg)";
     if (touchDom.stick) touchDom.stick.classList.remove("sprinting");
   };
   const updateStickFromPoint = (clientX, clientY) => {
@@ -5845,6 +5866,41 @@ function setupTouchControls() {
     let dx = clientX - stickOriginX;
     let dy = clientY - stickOriginY;
     const dist = Math.hypot(dx, dy);
+
+    const inOverlay = !!(
+      gameState &&
+      (gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen || gameState.garageOpen || showFullMap)
+    );
+    const steerMode = !!(gameState && gameState.player.car && !inOverlay);
+
+    if (steerMode) {
+      // Steering wheel mode: horizontal analog steering (-1..+1) + rotating wheel graphic
+      const clampedX = Math.max(-maxR, Math.min(maxR, dx));
+      const rawSteer = clampedX / maxR;
+      const steerDeadzone = 0.14;
+      let steerVal = 0;
+      if (Math.abs(rawSteer) >= steerDeadzone) {
+        steerVal = Math.sign(rawSteer) * ((Math.abs(rawSteer) - steerDeadzone) / (1 - steerDeadzone));
+      }
+      touchInput.steer = Math.max(-1, Math.min(1, steerVal));
+      touchInput.up = false;
+      touchInput.down = false;
+      touchInput.left = touchInput.steer < -0.15;
+      touchInput.right = touchInput.steer > 0.15;
+      touchInput.sprint = false;
+      touchInput.aimActive = false;
+      if (touchDom.knob) {
+        touchDom.knob.style.transform = `translate3d(${clampedX.toFixed(1)}px, 0px, 0px)`;
+      }
+      if (touchDom.wheel) {
+        touchDom.wheel.style.transform = `rotate(${(touchInput.steer * 110).toFixed(1)}deg)`;
+      }
+      return;
+    }
+
+    touchInput.steer = 0;
+    if (touchDom.wheel) touchDom.wheel.style.transform = "rotate(0deg)";
+
     if (dist > maxR) {
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
@@ -5941,6 +5997,18 @@ function setupTouchControls() {
     () => {
       touchInput.gas = false;
       touchInput.attack = false;
+    }
+  );
+
+  // BRK (brake / reverse pedal while driving)
+  bindTouchBtn(
+    touchDom.brk,
+    () => {
+      if (!gameState || !gameState.player.car) return;
+      touchInput.brake = true;
+    },
+    () => {
+      touchInput.brake = false;
     }
   );
 
