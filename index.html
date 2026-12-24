@@ -182,6 +182,11 @@
       border-color: rgba(242, 68, 114, 0.6);
       color: #ffd478;
     }
+    .t-pill.radio-pill.active {
+      border-color: #ffd478;
+      background: rgba(255, 212, 120, 0.28);
+      color: #ffd478;
+    }
 
     /* Left circular virtual joystick + expanded touch hit zone */
     #touch-stick-zone {
@@ -205,6 +210,15 @@
       box-shadow: 0 0 14px rgba(0, 0, 0, 0.35);
       pointer-events: none;
       touch-action: none;
+      transition: border-color 0.1s ease, box-shadow 0.1s ease;
+    }
+    #touch-stick.sprinting {
+      border-color: #ffd478;
+      box-shadow: 0 0 18px rgba(255, 212, 120, 0.55), inset 0 0 12px rgba(255, 160, 64, 0.22);
+    }
+    #touch-stick.sprinting #touch-knob {
+      background: radial-gradient(circle at 35% 35%, #fff0c2, rgba(242, 120, 68, 0.85));
+      border-color: #ffd478;
     }
     #touch-stick::before,
     #touch-stick::after {
@@ -320,6 +334,11 @@
       color: #ffd478;
       box-shadow: 0 0 12px rgba(255, 212, 120, 0.55);
     }
+    #btn-use.drift-mode {
+      border-color: rgba(242, 130, 68, 0.78);
+      background: rgba(120, 52, 24, 0.45);
+      color: #ffd478;
+    }
 
     @media (max-height: 390px) {
       #touch-stick-zone {
@@ -366,6 +385,7 @@
   <div id="touch-ui">
     <div id="touch-top">
       <button id="btn-map" class="t-pill" type="button">MAP</button>
+      <button id="btn-radio" class="t-pill radio-pill" type="button">RADIO</button>
       <button id="btn-set" class="t-pill" type="button">SET</button>
       <button id="btn-cheat" class="t-pill cheat-pill" type="button">CHEAT</button>
       <button id="btn-full" class="t-pill" type="button">FULL</button>
@@ -383,6 +403,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=20261263"></script>
+  <script type="module" src="./src/main.js?v=20261264"></script>
 </body>
 </html>

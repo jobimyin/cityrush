@@ -223,7 +223,9 @@ const touchInput = {
   down: false,
   left: false,
   right: false,
+  sprint: false,
   gas: false,
+  handbrake: false,
   attack: false,
   aimActive: false,
   aimAngle: 0,
@@ -3915,7 +3917,7 @@ function update(dt) {
   const down = !menuBlock && (keys["s"] || keys["arrowdown"] || touchInput.down);
   const left = !menuBlock && (keys["a"] || keys["arrowleft"] || touchInput.left);
   const right = !menuBlock && (keys["d"] || keys["arrowright"] || touchInput.right);
-  const handbrake = !menuBlock && keys[" "];
+  const handbrake = !menuBlock && (keys[" "] || touchInput.handbrake);
 
   // Find nearest drivable car when on foot
   gs.nearCar = null;
@@ -4168,7 +4170,7 @@ function update(dt) {
       if (len > 0) {
         mx /= len;
         my /= len;
-        const sprinting = !!keys["shift"];
+        const sprinting = !!(keys["shift"] || touchInput.sprint);
         player.sprinting = sprinting;
         const walkSpeed = sprinting
           ? (player.hp < 35 ? 60 : 88)
@@ -5752,6 +5754,7 @@ const touchDom = {
   wpn: document.getElementById("btn-wpn"),
   use: document.getElementById("btn-use"),
   map: document.getElementById("btn-map"),
+  radio: document.getElementById("btn-radio"),
   set: document.getElementById("btn-set"),
   cheat: document.getElementById("btn-cheat"),
   full: document.getElementById("btn-full"),
@@ -5769,8 +5772,11 @@ function syncTouchUi(gs) {
   const inOverlay = inMenu || showFullMap;
   const inCar = !!gs.player.car;
   const hasPrompt = !!(gs.servicePrompt && !inOverlay);
+  const driftMode = inCar && !inOverlay && !hasPrompt;
   const isFull = isFullscreenActive();
-  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}${isFull ? 1 : 0}`;
+  const radioOn = sound.getSettings().radioLabel !== "OFF";
+  const stickSprinting = !!(touchInput.sprint && !inCar && !inOverlay);
+  const sig = `${inMenu ? 1 : 0}${inOverlay ? 1 : 0}${inCar ? 1 : 0}${hasPrompt ? 1 : 0}${driftMode ? 1 : 0}${showFullMap ? 1 : 0}${gs.settingsMenuOpen ? 1 : 0}${gs.cheatMenuOpen ? 1 : 0}${isFull ? 1 : 0}${radioOn ? 1 : 0}${stickSprinting ? 1 : 0}`;
   if (sig === lastTouchUiSig) return;
   lastTouchUiSig = sig;
 
@@ -5790,8 +5796,12 @@ function syncTouchUi(gs) {
 
   touchDom.car.textContent = inOverlay ? "BACK" : "CAR";
   touchDom.wpn.textContent = inCar ? "HORN" : "WPN";
+  touchDom.use.textContent = driftMode ? "DRIFT" : "USE";
   touchDom.use.classList.toggle("highlight", hasPrompt);
+  touchDom.use.classList.toggle("drift-mode", driftMode);
+  if (touchDom.stick) touchDom.stick.classList.toggle("sprinting", stickSprinting);
   touchDom.map.classList.toggle("active", !!showFullMap);
+  if (touchDom.radio) touchDom.radio.classList.toggle("active", radioOn);
   touchDom.set.classList.toggle("active", !!gs.settingsMenuOpen);
   touchDom.cheat.classList.toggle("active", !!gs.cheatMenuOpen);
   if (touchDom.full) {
@@ -5821,14 +5831,17 @@ function setupTouchControls() {
     touchInput.down = false;
     touchInput.left = false;
     touchInput.right = false;
+    touchInput.sprint = false;
     touchInput.aimActive = false;
     touchInput.menuNavCooldown = 0;
     if (touchDom.knob) touchDom.knob.style.transform = "translate3d(0px, 0px, 0px)";
+    if (touchDom.stick) touchDom.stick.classList.remove("sprinting");
   };
   const updateStickFromPoint = (clientX, clientY) => {
     const rect = touchDom.stick.getBoundingClientRect();
-    const maxR = Math.max(28, rect.width * 0.34);
-    const deadzone = maxR * 0.26;
+    const maxR = Math.max(30, rect.width * 0.38);
+    const deadzone = maxR * 0.24;
+    const sprintZone = maxR * 0.82;
     let dx = clientX - stickOriginX;
     let dy = clientY - stickOriginY;
     const dist = Math.hypot(dx, dy);
@@ -5844,6 +5857,7 @@ function setupTouchControls() {
       touchInput.down = false;
       touchInput.left = false;
       touchInput.right = false;
+      touchInput.sprint = false;
       touchInput.aimActive = false;
     } else {
       const nx = dx / Math.max(1, dist);
@@ -5852,6 +5866,8 @@ function setupTouchControls() {
       touchInput.right = nx > 0.35;
       touchInput.up = ny < -0.35;
       touchInput.down = ny > 0.35;
+      // Push joystick/D-pad to the outer ring to auto-sprint on foot!
+      touchInput.sprint = dist >= sprintZone;
       touchInput.aimActive = true;
       touchInput.aimAngle = Math.atan2(dy, dx);
     }
@@ -5942,13 +5958,40 @@ function setupTouchControls() {
     else justPressedQ = true;
   });
 
-  // USE (heal / repair / black market)
-  bindTouchBtn(touchDom.use, () => {
-    if (!gameState) return;
-    justPressedR = true;
+  // USE (heal / repair / black market) / DRIFT (handbrake in car when not at a service spot)
+  bindTouchBtn(
+    touchDom.use,
+    () => {
+      if (!gameState) return;
+      const inOverlay = !!(gameState.settingsMenuOpen || gameState.cheatMenuOpen || gameState.shopOpen || gameState.garageOpen || showFullMap);
+      if (gameState.player.car && !inOverlay && !gameState.servicePrompt) {
+        touchInput.handbrake = true;
+      } else {
+        justPressedR = true;
+      }
+    },
+    () => {
+      touchInput.handbrake = false;
+    }
+  );
+
+  // Tap directly on canvas to aim & fire Gravity Wave wherever touched!
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!gameState || gameState.busted || gameState.wasted) return;
+    if (gameState.player.car || gameState.player.weapon !== "gravity") return;
+    if (gameState.shopOpen || gameState.garageOpen || gameState.cheatMenuOpen || gameState.settingsMenuOpen || showFullMap) return;
+    sound.unlock();
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const cx = ((e.clientX - rect.left) / rect.width) * VIEW_W;
+    const cy = ((e.clientY - rect.top) / rect.height) * VIEW_H;
+    const worldMx = gameState.camX + cx;
+    const worldMy = gameState.camY + cy;
+    const aimAng = Math.atan2(worldMy - (gameState.player.y - 4), worldMx - gameState.player.x);
+    performWeaponAttack(aimAng, worldMx, worldMy);
   });
 
-  // Top pills: MAP / SET / CHEAT
+  // Top pills: MAP / RADIO / SET / CHEAT
   bindTouchBtn(touchDom.map, () => {
     if (!gameState || gameState.busted || gameState.wasted) return;
     if (gameState.shopOpen) gameState.shopOpen = false;
@@ -5956,6 +5999,13 @@ function setupTouchControls() {
     gameState.settingsMenuOpen = false;
     gameState.cheatMenuOpen = false;
     showFullMap = !showFullMap;
+  });
+  bindTouchBtn(touchDom.radio, () => {
+    if (!gameState || gameState.busted || gameState.wasted) return;
+    if (gameState.cheatMenuOpen || gameState.settingsMenuOpen || gameState.shopOpen || gameState.garageOpen) return;
+    const label = sound.cycleRadio(1);
+    sound.playTone(580, 720, 0.05, "triangle", 0.04, "sfx");
+    showToast(`RADIO: ${label}`, label === "OFF" ? PAL.concMd : PAL.gold, 1.8);
   });
   bindTouchBtn(touchDom.set, () => {
     if (!gameState || gameState.busted || gameState.wasted) return;
